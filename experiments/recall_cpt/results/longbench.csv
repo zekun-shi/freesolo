@@ -1,0 +1,22 @@
+run_id,arm,operator,document_given,multifieldqa_en,hotpotqa,2wikimqa,repobench-p,mean_of_4
+FreeSolo-B-743M,released,FS-B,yes,14.64,7.37,8.40,24.95,13.84
+FreeSolo-B-743M,released,FS-B,no,12.80,5.00,7.90,24.60,12.58
+FreeSolo-B-743M,released,FS-L,yes,13.95,6.60,7.40,24.00,12.99
+zb_ctrl,"FS-B recipe, control, seeds 42/43",FS-B,yes,13.75,7.11,8.10,21.93,12.72
+zb_ctrl,"FS-B recipe, control, seeds 42/43",FS-B,no,12.34,5.11,8.31,21.83,11.90
+zb_ctrl,"FS-B recipe, control, seeds 42/43",FS-L,yes,13.51,6.63,7.58,22.22,12.49
+zb2_ctrl,"FS-B recipe, control, seeds 52/53",FS-B,yes,14.77,6.29,7.83,21.32,12.55
+zb2_ctrl,"FS-B recipe, control, seeds 52/53",FS-B,no,12.13,4.98,8.68,20.91,11.67
+zb2_ctrl,"FS-B recipe, control, seeds 52/53",FS-L,yes,13.93,6.19,7.63,21.34,12.27
+zb_synthdiv,"+20% synth_recall, seeds 42/43",FS-B,yes,12.09,6.74,7.54,20.79,11.79
+zb_synthdiv,"+20% synth_recall, seeds 42/43",FS-B,no,11.35,4.92,8.92,20.35,11.38
+zb_synthdiv,"+20% synth_recall, seeds 42/43",FS-L,yes,12.11,6.16,8.48,20.91,11.91
+zb2_synthdiv,"+20% synth_recall, seeds 52/53",FS-B,yes,11.53,6.50,6.78,19.74,11.14
+zb2_synthdiv,"+20% synth_recall, seeds 52/53",FS-B,no,11.18,4.88,8.83,20.34,11.31
+zb2_synthdiv,"+20% synth_recall, seeds 52/53",FS-L,yes,12.45,6.31,8.23,20.08,11.77
+zb_synthdiv_p10,+10% synth_recall,FS-B,yes,12.48,6.64,7.52,incomplete,
+zb_synthdiv_p40,+40% synth_recall,FS-B,yes,11.70,6.55,7.81,21.25,11.83
+zb_synthconf,+20% synth_confusable,FS-B,yes,12.74,6.99,7.37,22.65,12.44
+zb_aggmix,+20% synth_mix_recall_agg,FS-B,yes,11.68,6.51,6.95,22.27,11.85
+zb_mix3,+30% synth_mix3,FS-B,yes,11.18,6.12,6.67,22.41,11.60
+zb_tlce,TLCE mask,FS-B,yes,12.94,7.19,incomplete,not run,
