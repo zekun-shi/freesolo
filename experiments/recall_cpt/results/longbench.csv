@@ -14,9 +14,9 @@ zb_synthdiv,"+20% synth_recall, seeds 42/43",FS-L,yes,12.11,6.16,8.48,20.91,11.9
 zb2_synthdiv,"+20% synth_recall, seeds 52/53",FS-B,yes,11.53,6.50,6.78,19.74,11.14
 zb2_synthdiv,"+20% synth_recall, seeds 52/53",FS-B,no,11.18,4.88,8.83,20.34,11.31
 zb2_synthdiv,"+20% synth_recall, seeds 52/53",FS-L,yes,12.45,6.31,8.23,20.08,11.77
-zb_synthdiv_p10,+10% synth_recall,FS-B,yes,12.48,6.64,7.52,incomplete,
+zb_synthdiv_p10,+10% synth_recall,FS-B,yes,12.48,6.64,7.52,21.49,12.03
 zb_synthdiv_p40,+40% synth_recall,FS-B,yes,11.70,6.55,7.81,21.25,11.83
 zb_synthconf,+20% synth_confusable,FS-B,yes,12.74,6.99,7.37,22.65,12.44
 zb_aggmix,+20% synth_mix_recall_agg,FS-B,yes,11.68,6.51,6.95,22.27,11.85
 zb_mix3,+30% synth_mix3,FS-B,yes,11.18,6.12,6.67,22.41,11.60
-zb_tlce,TLCE mask,FS-B,yes,12.94,7.19,incomplete,not run,
+zb_tlce,TLCE mask,FS-B,yes,12.94,7.19,7.26,19.94,11.83

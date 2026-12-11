@@ -46,6 +46,8 @@ One row per (checkpoint, operator, length). Scores are those written by `eval_ru
 | zb_tlce | TLCE mask instead of far-recall mask | 42/43 | FS-B | 16384 | 13 | 32.82 | 97 | 89 | 84 | 40 | 1 | 0 | 26.75 | 29.5 | 0.2 | 3.6 | 34.67 | 9 | 12 |
 | zb_tlce | TLCE mask instead of far-recall mask | 42/43 | FS-L | 8192 | 13 | 27.11 | 42 | 89 | 42 | 39 | 2 | 0 | 25.25 | 27.5 | 1.2 | 14.1 | 43.33 | 13 | 14 |
 | zb_tlce | TLCE mask instead of far-recall mask | 42/43 | FS-L | 16384 | 13 | 23.03 | 50 | 83 | 32 | 35 | 1 | 0 | 23.5 | 24 | 0 | 6.9 | 23 | 9 | 12 |
+| zb2_tlce | TLCE mask instead of far-recall mask | 52/53 | FS-B | 8192 | 13 | 31.78 | 100 | 94 | 69 | 32 | 1 | 0 | 29.5 | 26.5 | 0.4 | 10.4 | 24.33 | 13 | 13 |
+| zb2_tlce | TLCE mask instead of far-recall mask | 52/53 | FS-B | 16384 | 13 | 31.53 | 100 | 88 | 82 | 27 | 0 | 0 | 27.25 | 26.25 | 0 | 5 | 33.33 | 10 | 11 |
 | zb_tlce_synthdiv | TLCE mask + 20% synth_recall | 42/43 | FS-B | 8192 | 13 | 35.62 | 100 | 97 | 95 | 42 | 1 | 0 | 37.5 | 36 | 2 | 4.2 | 20.33 | 14 | 14 |
 | zb_tlce_synthdiv | TLCE mask + 20% synth_recall | 42/43 | FS-B | 16384 | 13 | 33.52 | 100 | 95 | 90 | 38 | 1 | 1 | 36.25 | 31.75 | 1.6 | 3.1 | 22 | 9 | 7 |
 

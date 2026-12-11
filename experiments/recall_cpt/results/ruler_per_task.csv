@@ -38,6 +38,8 @@ group,run_id,arm,seeds(stage1/stage2),training_corpus,operator,length,n_tasks,me
 "A. 743M, FS-B recipe (2 x 800 steps)",zb_tlce,TLCE mask instead of far-recall mask,42/43,"stage 1 full canonical 100BT, stage 2 16 GB prefix",FS-B,16384,13,32.82,97,89,84,40,1,0,26.75,29.5,0.2,3.6,34.67,9,12
 "A. 743M, FS-B recipe (2 x 800 steps)",zb_tlce,TLCE mask instead of far-recall mask,42/43,"stage 1 full canonical 100BT, stage 2 16 GB prefix",FS-L,8192,13,27.11,42,89,42,39,2,0,25.25,27.5,1.2,14.1,43.33,13,14
 "A. 743M, FS-B recipe (2 x 800 steps)",zb_tlce,TLCE mask instead of far-recall mask,42/43,"stage 1 full canonical 100BT, stage 2 16 GB prefix",FS-L,16384,13,23.03,50,83,32,35,1,0,23.5,24,0,6.9,23,9,12
+"A. 743M, FS-B recipe (2 x 800 steps)",zb2_tlce,TLCE mask instead of far-recall mask,52/53,16 GB prefix of 100BT,FS-B,8192,13,31.78,100,94,69,32,1,0,29.5,26.5,0.4,10.4,24.33,13,13
+"A. 743M, FS-B recipe (2 x 800 steps)",zb2_tlce,TLCE mask instead of far-recall mask,52/53,16 GB prefix of 100BT,FS-B,16384,13,31.53,100,88,82,27,0,0,27.25,26.25,0,5,33.33,10,11
 "A. 743M, FS-B recipe (2 x 800 steps)",zb_tlce_synthdiv,TLCE mask + 20% synth_recall,42/43,"stage 1 full canonical 100BT, stage 2 16 GB prefix",FS-B,8192,13,35.62,100,97,95,42,1,0,37.5,36,2,4.2,20.33,14,14
 "A. 743M, FS-B recipe (2 x 800 steps)",zb_tlce_synthdiv,TLCE mask + 20% synth_recall,42/43,"stage 1 full canonical 100BT, stage 2 16 GB prefix",FS-B,16384,13,33.52,100,95,90,38,1,1,36.25,31.75,1.6,3.1,22,9,7
 "B. 743M, FS-L recipe (3000 steps)",zl_ctrl,control (recipe unchanged),42,full canonical 100BT,FS-L,4096,12,32.93,92,97,68,34,1,1,28.75,29,0.4,14.7,1.33,28,

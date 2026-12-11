@@ -27,9 +27,11 @@ Contents of this directory:
   16k 29.4 -> 32.6, 32k 27.2 -> 30.9; under the FS-L launcher 16k 23.7 -> 29.6. Multi-fact accuracy (2 / 4 / 8 facts):
   46.5 / 27.3 / 13.3 % -> 66.5 / 47.0 / 27.1 % under FS, 56.5 / 30.0 / 16.8 % -> 69.5 / 52.3 / 38.4 % under FS-B.
 - A 10% dose gives the same RULER means as 20% (one seed pair); 40% adds about one point.
-- TLCE without any synthetic data (one seed pair; the second is still training): 16k 32.8 vs control 29.6, and it is
-  the only change that moves frequent-word extraction (35 vs 11 at 16k). It does not improve multi-fact accuracy
-  (37% vs 44% at two facts).
+- TLCE without any synthetic data (two seed pairs; update of 2026-12-11): 16k 32.8 and 31.5 vs controls 29.6 and
+  29.2 (mean +2.8); 8k 34.3 and 31.8 vs 31.8 and 32.0 (the 8k gain is not reproduced by the second pair). It is the
+  only change that moves frequent-word extraction (35 and 33 vs 11 and 3 at 16k). It does not improve multi-fact
+  accuracy (37% vs 44% at two facts, first pair). On the held-out LongBench subset the first-pair TLCE arm is 0.9
+  below its control (11.83 vs 12.72), the same size of cost as synthetic recall.
 - Does not hold: on a held-out LongBench-E subset the +20% synthetic arms are 1.17 points below control
   (95% interval [-2.26, -0.13], FS-B, two seeds pooled). The RULER / multi-fact gain is a gain on the task family the
   data resembles, with a small cost elsewhere. Variable tracking, MK-2, MK-3 and CWE at 16k do not move with any
@@ -294,7 +296,7 @@ released FS-L checkpoint at 8k / 16k (S-NIAH-1, S-NIAH-3, QA), a larger replicat
 Multi-fact (FS operator, 2 / 4 / 8 facts): 44 / 23 / 10.25 % -> 53 / 31 / 17 %: a smaller gain than under the FS-B
 recipe (which has the far-recall weighting and reads 16 cells in training).
 
-### 4.4 TLCE (FS-B recipe skeleton, seeds 42/43 only; a second seed pair is still training)
+### 4.4 TLCE (FS-B recipe skeleton; two seed pairs for TLCE alone, one for TLCE + recall)
 
 FS-B launcher. Corpus caveat: stage 1 on the full 100BT file, stage 2 on the prefix (section 2).
 
@@ -308,6 +310,10 @@ FS-B launcher. Corpus caveat: stage 1 on the full 100BT file, stage 2 on the pre
 | TLCE | 16k | 32.82 | 97 | 89 | 84 | 40 | 1 | 0 | 27 | 30 | 0 | 4 | 35 | 9 | 12 |
 | n-gram mask + 20% recall | 16k | 32.89 | 99 | 93 | 91 | 37 | 2 | 0 | 35 | 34 | 0 | 6 | 9 | 9 | 13 |
 | TLCE + 20% recall | 16k | 33.52 | 100 | 95 | 90 | 38 | 1 | 1 | 36 | 32 | 2 | 3 | 22 | 9 | 7 |
+| control, seeds 52/53 (`zb2_ctrl`) | 8k | 31.95 | 100 | 94 | 85 | 28 | 3 | 2 | 32 | 27 | 0 | 7 | 4 | 18 | 15 |
+| TLCE, seeds 52/53 (`zb2_tlce`) | 8k | 31.78 | 100 | 94 | 69 | 32 | 1 | 0 | 30 | 26 | 0 | 10 | 24 | 13 | 13 |
+| control, seeds 52/53 | 16k | 29.17 | 98 | 87 | 83 | 23 | 1 | 0 | 27 | 24 | 0 | 3 | 3 | 12 | 18 |
+| TLCE, seeds 52/53 | 16k | 31.53 | 100 | 88 | 82 | 27 | 0 | 0 | 27 | 26 | 0 | 5 | 33 | 10 | 11 |
 
 Multi-fact (FS operator, 2 / 4 / 8 facts, %): control 44 / 29 / 12.5; TLCE 37 / 25 / 11.5; n-gram + 20% recall
 66 / 48 / 26.25; TLCE + 20% recall 61 / 52.5 / 29.5.
@@ -319,7 +325,11 @@ Multi-fact (FS operator, 2 / 4 / 8 facts, %): control 44 / 29 / 12.5; TLCE 37 / 
   the TLCE gain (22 vs 9 at 16k).
 - Under the FS-L launcher the same TLCE checkpoint scores 27.11 / 23.03 at 8k / 16k against 26.97 / 24.31 for the
   control: no gain there, apart from FWE (43 / 23 vs 15 / 7).
-- One seed pair, and stage 1 saw a different corpus file than the control. Treat as a signal that needs the second seed.
+- Second seed pair (52/53; both stages on the 16 GB prefix, like its control): +2.4 at 16k (31.53 vs 29.17), of
+  which 2.3 is FWE (3 -> 33); -0.2 at 8k (31.78 vs 31.95), where S-NIAH-3 is lower (69 vs 85) and FWE higher
+  (24 vs 4). Two-pair means: 8k 33.1 vs 31.9, 16k 32.2 vs 29.4. So the 16k gain and the FWE gain reproduce; the 8k
+  gain of the first pair does not. Outside FWE the TLCE arms are within about a point of their controls.
+- For the first pair, stage 1 saw a different corpus file than the control (section 2).
 
 ### 4.5 Earlier plain-CPT pairs at 743M (three seeds, background)
 
@@ -376,12 +386,12 @@ intervals: `results/longbench.md`.
 | control 52/53 | FS-B | 14.77 | 6.29 | 7.83 | 21.32 | 12.55 | 11.67 |
 | +20% recall 42/43 | FS-B | 12.09 | 6.74 | 7.54 | 20.79 | 11.79 | 11.38 |
 | +20% recall 52/53 | FS-B | 11.53 | 6.50 | 6.78 | 19.74 | 11.14 | 11.31 |
-| +10% recall | FS-B | 12.48 | 6.64 | 7.52 | incomplete | - | not run |
+| +10% recall | FS-B | 12.48 | 6.64 | 7.52 | 21.49 | 12.03 | not run |
 | +40% recall | FS-B | 11.70 | 6.55 | 7.81 | 21.25 | 11.83 | not run |
 | +20% confusable | FS-B | 12.74 | 6.99 | 7.37 | 22.65 | 12.44 | not run |
 | +20% recall + aggregation | FS-B | 11.68 | 6.51 | 6.95 | 22.27 | 11.85 | not run |
 | +30% three-way mix | FS-B | 11.18 | 6.12 | 6.67 | 22.41 | 11.60 | not run |
-| TLCE | FS-B | 12.94 | 7.19 | incomplete | not run | - | not run |
+| TLCE (seeds 42/43) | FS-B | 12.94 | 7.19 | 7.26 | 19.94 | 11.83 | not run |
 | control 42/43, 52/53 | FS-L | 13.51, 13.93 | 6.63, 6.19 | 7.58, 7.63 | 22.22, 21.34 | 12.49, 12.27 | not run |
 | +20% recall 42/43, 52/53 | FS-L | 12.11, 12.45 | 6.16, 6.31 | 8.48, 8.23 | 20.91, 20.08 | 11.91, 11.77 | not run |
 
@@ -401,6 +411,10 @@ resamples, 95% interval):
   the mean; RepoBench-P -1.02 of -1.36), i.e. it is partly a general text / code quality cost, not a retrieval one.
 - The cost does not grow from 20% to 40% (11.79 vs 11.83, one seed each); the confusable-key arm (12.44) is within
   seed noise of the controls (12.72, 12.55). MFQA is lower than control in every synthetic arm.
+- TLCE (first seed pair) is 0.89 below its control on the four-task mean (11.83 vs 12.72), mostly RepoBench-P
+  (19.94 vs 21.93) and MFQA (12.94 vs 13.75): a natural-text-only change has the same held-out cost here as 20%
+  synthetic recall (11.79). The 10% dose is at 12.03 (-0.69 against the same control; 20% is -0.93). No interval
+  was computed for these single-pair differences; control-to-control seed noise is given above.
 - Paper value for the released FS-B on these four tasks, per our notes: 13.25 (ours 13.84).
 - The plain FS operator ran out of memory on 48 GB GPUs at 32k input; those runs are incomplete and not reported.
 - Natural-text validation loss was only recorded for the plain-CPT runs: 341M, 800 steps: control 2.5171,
@@ -573,8 +587,8 @@ is the reference script's.
 
 Open, in the order we would do them:
 
-1. Second seed pair of TLCE (training now), then TLCE under the FS-L launcher on it.
-2. Complete LongBench for TLCE, TLCE + recall and the 10% arm (three cells incomplete or not run in 4.8).
+1. TLCE second seed pair: done under the FS-B launcher (4.4); its FS-L launcher run and its LongBench run are in progress.
+2. LongBench for TLCE + recall and for the second TLCE seed pair (running); TLCE and the 10% arm are complete (4.8).
 3. TLCE mask and the n-gram mask together (key OR far; switch term kept), and a small threshold / beta sweep. The
    key fraction of TLCE at 743M should be logged.
 4. Rerun control, +10% recall and TLCE on the real 40BT corpus with the reference topology (8 x 1 x 8), to remove
@@ -598,5 +612,5 @@ Questions:
    paper, with S-NIAH-2 at 86-88. 4k-16k match. Is there a difference in the 2k inputs or settings we should know?
 5. Is the head_dim 96 decode fix planned for main? On torch 2.11 the 743M FS-B launcher does not run there without
    `FSB_DECODE_GRAPH=0`.
-6. Would synthetic data be acceptable for the paper at all, given the "natural text only" position? If not, TLCE is
-   the part worth finishing.
+6. Would synthetic data be acceptable for the paper at all, given the "natural text only" position? If not, TLCE is the natural-text-only alternative, with the caveats of 4.4 and 4.8 (16k and FWE gains on two seed
+   pairs, no 8k gain on the second, the same LongBench cost).
