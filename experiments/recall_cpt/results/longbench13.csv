@@ -1,0 +1,44 @@
+table,row,statistic,qasper,multifieldqa_en,hotpotqa,2wikimqa,gov_report,multi_news,samsum,trec,triviaqa,passage_count,passage_retrieval_en,lcc,repobench-p,mean_13,mean_12_no_samsum,samsum_first_token_newline_or_eos,samsum_empty_scored_string
+"scores, with document",paper Table 33: FreeSolo-B-743M,score,6.7,14.8,6.8,7.2,15.6,13.6,15.1,21.3,19.5,1.6,5.7,20.4,24.2,13.27,13.12,,
+"scores, with document",FreeSolo-B-743M: released,score,6.57,14.64,7.37,8.40,13.87,13.12,14.52,22.50,22.36,2.42,6.32,20.45,24.95,13.65,13.58,0,0
+"scores, with document","zb_ctrl: FS-B recipe, control, seeds 42/43",score,6.28,13.75,7.11,8.10,14.61,13.69,15.23,18.83,21.92,1.50,6.26,16.12,21.93,12.72,12.51,0,0
+"scores, with document","zb2_ctrl: FS-B recipe, control, seeds 52/53",score,6.63,14.77,6.29,7.83,14.55,11.98,16.66,26.17,21.26,0.85,4.93,15.61,21.32,12.99,12.68,0,0
+"scores, with document","zb_synthdiv: +20% synth_recall, seeds 42/43",score,6.33,12.09,6.74,7.54,14.69,13.76,8.95,28.17,20.75,1.92,4.75,17.04,20.79,12.58,12.88,191,129
+"scores, with document","zb2_synthdiv: +20% synth_recall, seeds 52/53",score,6.90,11.53,6.50,6.78,14.88,12.62,6.25,25.00,22.66,1.34,5.05,16.75,19.74,12.00,12.48,248,185
+"scores, with document","zb_tlce: TLCE mask, seeds 42/43",score,6.76,12.94,7.19,7.26,20.15,15.98,14.14,13.00,17.70,4.02,2.58,17.30,19.94,12.23,12.07,0,0
+"scores, with document","zb2_tlce: TLCE mask, seeds 52/53",score,6.41,12.66,6.00,7.80,19.40,15.32,15.96,16.67,18.58,3.80,4.69,14.79,18.42,12.35,12.04,2,0
+"scores, with document","zb_synthconf: +20% synth_confusable, seeds 42/43",score,6.24,12.74,6.99,7.37,15.34,13.62,9.58,23.67,19.31,2.40,5.10,16.87,22.65,12.45,12.69,190,132
+"scores, without document",FreeSolo-B-743M: released,score,3.89,12.80,5.00,7.90,4.29,8.52,13.19,0.67,21.09,4.89,6.48,17.31,24.60,10.05,9.79,,
+"differences, paired bootstrap",+20% synth_recall (2 seed pairs) - control (2 seed pairs),difference,+0.16,-2.45,-0.08,-0.81,+0.21,+0.35,-8.35,+4.08,+0.11,+0.46,-0.70,+1.03,-1.36,-0.56,+0.08,,
+"differences, paired bootstrap",+20% synth_recall (2 seed pairs) - control (2 seed pairs),ci95_low,-0.44,-3.83,-0.82,-1.80,-0.36,-0.29,-9.66,+1.25,-1.94,-0.13,-1.84,-0.17,-2.59,-0.93,-0.29,,
+"differences, paired bootstrap",+20% synth_recall (2 seed pairs) - control (2 seed pairs),ci95_high,+0.79,-1.12,+0.70,+0.13,+0.78,+1.02,-7.03,+7.08,+2.09,+1.04,+0.33,+2.30,-0.22,-0.22,+0.45,,
+"differences, paired bootstrap","+20% synth_recall - control, seeds 42/43",difference,+0.05,-1.66,-0.37,-0.56,+0.08,+0.07,-6.28,+9.33,-1.17,+0.43,-1.51,+0.92,-1.14,-0.14,+0.37,,
+"differences, paired bootstrap","+20% synth_recall - control, seeds 42/43",ci95_low,-0.69,-3.05,-1.35,-1.88,-0.74,-0.75,-8.01,+5.50,-3.84,-0.45,-3.14,-0.76,-2.88,-0.64,-0.16,,
+"differences, paired bootstrap","+20% synth_recall - control, seeds 42/43",ci95_high,+0.83,-0.29,+0.65,+0.73,+0.92,+0.88,-4.56,+13.50,+1.54,+1.23,-0.04,+2.59,+0.47,+0.36,+0.89,,
+"differences, paired bootstrap","+20% synth_recall - control, seeds 52/53",difference,+0.27,-3.23,+0.21,-1.06,+0.33,+0.64,-10.41,-1.17,+1.40,+0.50,+0.11,+1.14,-1.58,-0.99,-0.20,,
+"differences, paired bootstrap","+20% synth_recall - control, seeds 52/53",ci95_low,-0.61,-5.09,-0.83,-2.25,-0.50,-0.18,-12.10,-5.33,-1.48,-0.11,-1.07,-0.52,-3.35,-1.48,-0.73,,
+"differences, paired bootstrap","+20% synth_recall - control, seeds 52/53",ci95_high,+1.23,-1.43,+1.28,+0.08,+1.15,+1.49,-8.77,+3.00,+4.29,+1.13,+1.29,+2.74,+0.09,-0.51,+0.32,,
+"differences, paired bootstrap",TLCE (2 seed pairs) - control (2 seed pairs),difference,+0.13,-1.45,-0.11,-0.44,+5.19,+2.81,-0.89,-7.67,-3.45,+2.74,-1.96,+0.18,-2.45,-0.57,-0.54,,
+"differences, paired bootstrap",TLCE (2 seed pairs) - control (2 seed pairs),ci95_low,-0.51,-2.82,-0.93,-1.68,+4.48,+2.16,-2.24,-11.67,-5.77,+1.83,-3.55,-1.22,-3.86,-1.04,-1.04,,
+"differences, paired bootstrap",TLCE (2 seed pairs) - control (2 seed pairs),ci95_high,+0.74,-0.13,+0.78,+0.75,+5.92,+3.48,+0.47,-3.83,-1.11,+3.66,-0.52,+1.61,-1.05,-0.11,-0.05,,
+"differences, paired bootstrap","TLCE - control, seeds 42/43",difference,+0.48,-0.81,+0.08,-0.84,+5.54,+2.29,-1.08,-5.83,-4.22,+2.52,-3.68,+1.18,-2.00,-0.49,-0.44,,
+"differences, paired bootstrap","TLCE - control, seeds 42/43",ci95_low,-0.33,-2.46,-0.97,-2.31,+4.60,+1.44,-2.82,-10.83,-7.04,+1.43,-5.75,-0.59,-3.87,-1.11,-1.09,,
+"differences, paired bootstrap","TLCE - control, seeds 42/43",ci95_high,+1.31,+0.77,+1.20,+0.61,+6.45,+3.16,+0.58,-1.00,-1.38,+3.66,-1.79,+2.92,-0.11,+0.14,+0.22,,
+"differences, paired bootstrap","TLCE - control, seeds 52/53",difference,-0.22,-2.10,-0.29,-0.04,+4.85,+3.34,-0.70,-9.50,-2.69,+2.95,-0.24,-0.82,-2.90,-0.64,-0.64,,
+"differences, paired bootstrap","TLCE - control, seeds 52/53",ci95_low,-1.22,-3.75,-1.39,-1.56,+3.84,+2.49,-2.54,-14.50,-5.70,+1.89,-1.88,-2.61,-4.85,-1.21,-1.23,,
+"differences, paired bootstrap","TLCE - control, seeds 52/53",ci95_high,+0.79,-0.46,+0.83,+1.46,+5.88,+4.16,+1.12,-4.83,+0.34,+4.12,+1.26,+0.95,-1.01,-0.10,-0.07,,
+"differences, paired bootstrap","+20% synth_confusable - control, seeds 42/43",difference,-0.03,-1.01,-0.12,-0.73,+0.73,-0.06,-5.65,+4.83,-2.61,+0.91,-1.16,+0.75,+0.72,-0.26,+0.19,,
+"differences, paired bootstrap","+20% synth_confusable - control, seeds 42/43",ci95_low,-0.83,-2.38,-1.07,-1.97,-0.12,-0.86,-7.48,+0.67,-5.19,+0.06,-2.75,-1.06,-1.00,-0.75,-0.33,,
+"differences, paired bootstrap","+20% synth_confusable - control, seeds 42/43",ci95_high,+0.77,+0.42,+0.85,+0.52,+1.57,+0.73,-3.80,+9.17,+0.00,+1.77,+0.27,+2.57,+2.47,+0.23,+0.70,,
+"differences, paired bootstrap","+20% synth_confusable - +20% synth_recall, seeds 42/43",difference,-0.08,+0.65,+0.25,-0.17,+0.65,-0.13,+0.63,-4.50,-1.44,+0.48,+0.36,-0.17,+1.86,-0.12,-0.19,,
+"differences, paired bootstrap","+20% synth_confusable - +20% synth_recall, seeds 42/43",ci95_low,-0.84,-0.69,-0.68,-1.43,-0.16,-0.85,-0.89,-8.50,-3.95,-0.21,-0.94,-2.06,+0.34,-0.57,-0.66,,
+"differences, paired bootstrap","+20% synth_confusable - +20% synth_recall, seeds 42/43",ci95_high,+0.61,+2.00,+1.17,+1.09,+1.46,+0.60,+2.13,-0.50,+1.04,+1.23,+1.62,+1.72,+3.39,+0.33,+0.30,,
+"differences, paired bootstrap",seed noise: control 52/53 - control 42/43,difference,+0.35,+1.02,-0.81,-0.27,-0.06,-1.71,+1.44,+7.33,-0.66,-0.65,-1.33,-0.51,-0.61,+0.27,+0.17,,
+"differences, paired bootstrap",seed noise: control 52/53 - control 42/43,ci95_low,-0.54,-0.48,-1.72,-1.45,-0.87,-2.45,-0.21,+3.00,-3.51,-1.44,-2.44,-2.15,-2.46,-0.23,-0.35,,
+"differences, paired bootstrap",seed noise: control 52/53 - control 42/43,ci95_high,+1.25,+2.45,+0.10,+0.91,+0.77,-0.95,+3.04,+11.83,+2.21,+0.06,-0.16,+1.18,+1.35,+0.79,+0.72,,
+"differences, paired bootstrap",control (2 seed pairs) - released FreeSolo-B-743M,difference,-0.11,-0.38,-0.67,-0.43,+0.71,-0.29,+1.42,+0.00,-0.77,-1.25,-0.73,-4.58,-3.32,-0.80,-0.99,,
+"differences, paired bootstrap",control (2 seed pairs) - released FreeSolo-B-743M,ci95_low,-0.85,-1.59,-1.44,-1.55,-0.02,-1.02,+0.02,-3.75,-3.47,-2.14,-2.11,-6.07,-4.90,-1.23,-1.44,,
+"differences, paired bootstrap",control (2 seed pairs) - released FreeSolo-B-743M,ci95_high,+0.61,+0.73,+0.08,+0.66,+1.42,+0.47,+2.79,+3.75,+1.80,-0.40,+0.61,-3.16,-1.71,-0.37,-0.53,,
+"differences, paired bootstrap",released FreeSolo-B-743M: with document - without document,difference,+2.68,+1.84,+2.37,+0.49,+9.58,+4.60,+1.33,+21.83,+1.27,-2.47,-0.16,+3.14,+0.34,+3.60,+3.79,,
+"differences, paired bootstrap",released FreeSolo-B-743M: with document - without document,ci95_low,+1.76,+0.37,+1.41,-0.84,+8.88,+3.85,-0.36,+17.17,-1.87,-3.67,-1.94,+1.68,-1.25,+3.08,+3.23,,
+"differences, paired bootstrap",released FreeSolo-B-743M: with document - without document,ci95_high,+3.64,+3.38,+3.34,+1.85,+10.33,+5.38,+3.05,+26.67,+4.44,-1.34,+1.76,+4.61,+2.00,+4.13,+4.37,,

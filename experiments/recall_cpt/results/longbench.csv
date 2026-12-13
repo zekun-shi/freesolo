@@ -2,6 +2,8 @@ run_id,arm,operator,document_given,multifieldqa_en,hotpotqa,2wikimqa,repobench-p
 FreeSolo-B-743M,released,FS-B,yes,14.64,7.37,8.40,24.95,13.84
 FreeSolo-B-743M,released,FS-B,no,12.80,5.00,7.90,24.60,12.58
 FreeSolo-B-743M,released,FS-L,yes,13.95,6.60,7.40,24.00,12.99
+FreeSolo-743M,"released (base checkpoint), FS-B operator with tau calibrated by us",FS-B,yes,15.31,7.04,8.45,23.53,13.58
+m743k_ctrl,"plain CPT 400 steps, control (no far-recall weighting)",FS-B,yes,14.95,6.60,7.92,21.80,12.82
 zb_ctrl,"FS-B recipe, control, seeds 42/43",FS-B,yes,13.75,7.11,8.10,21.93,12.72
 zb_ctrl,"FS-B recipe, control, seeds 42/43",FS-B,no,12.34,5.11,8.31,21.83,11.90
 zb_ctrl,"FS-B recipe, control, seeds 42/43",FS-L,yes,13.51,6.63,7.58,22.22,12.49
@@ -19,4 +21,11 @@ zb_synthdiv_p40,+40% synth_recall,FS-B,yes,11.70,6.55,7.81,21.25,11.83
 zb_synthconf,+20% synth_confusable,FS-B,yes,12.74,6.99,7.37,22.65,12.44
 zb_aggmix,+20% synth_mix_recall_agg,FS-B,yes,11.68,6.51,6.95,22.27,11.85
 zb_mix3,+30% synth_mix3,FS-B,yes,11.18,6.12,6.67,22.41,11.60
-zb_tlce,TLCE mask,FS-B,yes,12.94,7.19,7.26,19.94,11.83
+zb_tlce,"TLCE mask, seeds 42/43",FS-B,yes,12.94,7.19,7.26,19.94,11.83
+zb2_tlce,"TLCE mask, seeds 52/53",FS-B,yes,12.66,6.00,7.80,18.42,11.22
+zb_tlce_synthdiv,TLCE mask +20% synth_recall,FS-B,yes,11.74,6.65,7.43,18.20,11.00
+zb_ctrl_stage1,"FS-B recipe, control, end of stage 1",FS-B,yes,14.61,7.49,7.50,22.05,12.91
+zb_synthdiv_stage1,"+20% synth_recall, end of stage 1",FS-B,yes,11.93,6.45,7.11,19.62,11.28
+zb_ctrl_b3,"FS-B recipe, control, loss weight 3",FS-B,yes,15.53,8.13,7.37,21.22,13.06
+zb_synthdiv_b3,"+20% synth_recall, loss weight 3",FS-B,yes,13.17,7.08,7.24,20.02,11.88
+zb_tlce_b3,"TLCE mask, beta 3",FS-B,yes,13.92,6.33,7.86,20.16,12.07
