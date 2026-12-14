@@ -44,6 +44,15 @@ zb_synthdiv_p10,FS-B recipe +10% synth_recall,FS,8,400,113,28.25,287,225
 zb_synthdiv_p40,FS-B recipe +40% synth_recall,FS,2,100,70,70,30,25
 zb_synthdiv_p40,FS-B recipe +40% synth_recall,FS,4,200,103,51.5,97,85
 zb_synthdiv_p40,FS-B recipe +40% synth_recall,FS,8,400,115,28.75,285,229
+zb_synthsep,"FS-B recipe +20% synth_recall_sep, seeds 42/43",FS,2,100,69,69,31,27
+zb_synthsep,"FS-B recipe +20% synth_recall_sep, seeds 42/43",FS,4,200,97,48.5,103,90
+zb_synthsep,"FS-B recipe +20% synth_recall_sep, seeds 42/43",FS,8,400,124,31,276,220
+zb2_synthsep,"FS-B recipe +20% synth_recall_sep, seeds 52/53",FS,2,100,67,67,33,32
+zb2_synthsep,"FS-B recipe +20% synth_recall_sep, seeds 52/53",FS,4,200,102,51,98,87
+zb2_synthsep,"FS-B recipe +20% synth_recall_sep, seeds 52/53",FS,8,400,112,28,288,239
+zb_synthsep_p10,FS-B recipe +10% synth_recall_sep,FS,2,100,59,59,41,32
+zb_synthsep_p10,FS-B recipe +10% synth_recall_sep,FS,4,200,84,42,116,89
+zb_synthsep_p10,FS-B recipe +10% synth_recall_sep,FS,8,400,102,25.5,298,223
 zb_synthconf,FS-B recipe +20% synth_confusable,FS,2,100,65,65,35,29
 zb_synthconf,FS-B recipe +20% synth_confusable,FS,4,200,105,52.5,95,80
 zb_synthconf,FS-B recipe +20% synth_confusable,FS,8,400,125,31.25,275,210
@@ -62,9 +71,15 @@ zb_tlce,TLCE mask,FS,8,400,46,11.5,354,238
 zb_tlce_synthdiv,TLCE mask +20% synth_recall,FS,2,100,61,61,39,36
 zb_tlce_synthdiv,TLCE mask +20% synth_recall,FS,4,200,105,52.5,95,85
 zb_tlce_synthdiv,TLCE mask +20% synth_recall,FS,8,400,118,29.5,282,224
-zb_ctrl_b3,"FS-B recipe, control, loss weight 3",FS,2,100,48,48,52,38
-zb_ctrl_b3,"FS-B recipe, control, loss weight 3",FS,4,200,47,23.5,153,107
-zb_ctrl_b3,"FS-B recipe, control, loss weight 3",FS,8,400,51,12.75,349,242
+zb_ctrl_b3,"FS-B recipe, control, loss weight 3; the two stages on different corpus copies, superseded by zb_ctrl_b3k",FS,2,100,48,48,52,38
+zb_ctrl_b3,"FS-B recipe, control, loss weight 3; the two stages on different corpus copies, superseded by zb_ctrl_b3k",FS,4,200,47,23.5,153,107
+zb_ctrl_b3,"FS-B recipe, control, loss weight 3; the two stages on different corpus copies, superseded by zb_ctrl_b3k",FS,8,400,51,12.75,349,242
+zb_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 42/43",FS,2,100,47,47,53,41
+zb_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 42/43",FS,4,200,46,23,154,109
+zb_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 42/43",FS,8,400,51,12.75,349,251
+zb2_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 52/53",FS,2,100,50,50,50,41
+zb2_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 52/53",FS,4,200,50,25,150,110
+zb2_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 52/53",FS,8,400,55,13.75,345,223
 zb_synthdiv_b3,"FS-B recipe +20% synth_recall, loss weight 3",FS,2,100,61,61,39,34
 zb_synthdiv_b3,"FS-B recipe +20% synth_recall, loss weight 3",FS,4,200,86,43,114,91
 zb_synthdiv_b3,"FS-B recipe +20% synth_recall, loss weight 3",FS,8,400,102,25.5,298,244

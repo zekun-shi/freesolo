@@ -11,49 +11,65 @@ Contents of this directory:
 |---|---|
 | `README.md` | this document |
 | `train_cpt_synth.py` | wrapper around `experiments/scaling/train_dist.py` (env `SYNTH_P`, `SYNTH_MODULE`, `TLCE_THRESH`) |
-| `synth_recall.py`, `synth_confusable.py`, `synth_aggregation.py`, `synth_chains_tables.py`, `synth_mix_recall_agg.py`, `synth_mix3.py` | data generators |
+| `synth_recall.py`, `synth_recall_sep.py`, `synth_confusable.py`, `synth_aggregation.py`, `synth_chains_tables.py`, `synth_mix_recall_agg.py`, `synth_mix3.py` | data generators |
 | `scripts/cpt_fsb_743m.sh`, `scripts/cpt_fsl_743m.sh` | the two reference CPT scripts, run through the wrapper |
-| `results/ruler_per_task.{csv,md}` | all 13 RULER tasks for every run and length (229 rows) |
+| `results/ruler_per_task.{csv,md}` | all 13 RULER tasks for every run and length (239 rows) |
 | `results/multifact.{csv,md}`, `results/longbench.{csv,md}` | multi-fact summaries; LongBench-E four-task subset |
-| `results/longbench13.{csv,md}` | LongBench-E, all 13 English tasks: per-task scores, differences with intervals, with / without document |
+| `results/longbench13.{csv,md}` | LongBench-E, all 13 English tasks: per-task scores, differences with intervals, with / without document, SAMSum newline-first counts |
 | `longbench13/` | the 13-task evaluator (`eval_longbench13.py`, `prepare_longbench13.py`, `tabulate_longbench13.py`) and its change list against the repository's scripts (`CHANGES.md`) |
 | `data_examples.md` | decoded examples from every generator |
-| `test_synth.py` | generator checks (length, determinism, placement) |
+| `test_synth.py` | generator checks (length, determinism, placement, separators) |
 | `tools/tabulate_ruler.py`, `tools/make_data_examples.py` | table and example helpers |
 
 ## 1. Summary
 
 - Tried: mixing 10-40% synthetic recall chunks into the two-stage FS-B recipe (`scripts/cpt_freesolo_b_743m.sh`) and
-  into the FS-L recipe at 743M; the TLCE mask in place of the far-recall mask; both together; a loss weight of 3
-  instead of 9; a training-only soft gate on the router. All from FreeSolo-743M.
-- Holds on two seed pairs (FS-B recipe, control vs +20% synthetic recall, FS-B launcher): RULER mean 8k 31.9 -> 34.5,
-  16k 29.4 -> 32.6, 32k 27.2 -> 30.9; under the FS-L launcher 16k 23.7 -> 29.6. Multi-fact accuracy (2 / 4 / 8 facts):
-  46.5 / 27.3 / 13.3 % -> 66.5 / 47.0 / 27.1 % under FS, 56.5 / 30.0 / 16.8 % -> 69.5 / 52.3 / 38.4 % under FS-B.
-- A 10% dose gives the same RULER means as 20% (one seed pair); 40% adds about one point.
-- TLCE without any synthetic data (two seed pairs, FS-B launcher): 16k 32.8 and 31.5 vs controls 29.6 and 29.2
-  (mean +2.8); 8k 34.3 and 31.8 vs 31.8 and 32.0 (the 8k gain is not reproduced by the second pair). It is the only
-  change that moves frequent-word extraction (35 and 33 vs 11 and 3 at 16k); outside FWE it is within about a point
-  of control, and under the FS-L launcher only the FWE gain carries over. It does not improve multi-fact accuracy
-  (37% vs 44% at two facts, first pair).
-- Held-out check, LongBench-E, all 13 English tasks, FS-B, two seed pairs pooled (4.8). +20% synthetic recall minus
-  control: -0.56 [-0.93, -0.22] on the 13-task mean, +0.08 [-0.29, +0.45] on the 12 tasks without SAMSum. SAMSum is
-  not scored faithfully for the synthetic-data arms: they start the answer with a newline in 191 and 248 of 300
-  examples (a habit our question templates teach; the scoring uses the first line and the repository's generator has
-  no first-token rule). What remains negative for synthetic recall: MFQA -2.45 [-3.83, -1.12], RepoBench-P -1.36
-  [-2.59, -0.22], and the newline-first habit itself. The four-task figure reported earlier (-1.17 [-2.26, -0.13])
-  is a property of that subset: half of its weight is on exactly these two tasks, and two of its four tasks
-  (2WikiMQA, RepoBench-P) barely use the document at this scale. So on held-out tasks synthetic recall shows neither
-  a gain nor a mean cost; the RULER / multi-fact gain is a gain on the task family the data resembles.
-- TLCE on the same 13 tasks: -0.57 [-1.04, -0.11] (12 tasks: -0.54 [-1.04, -0.05]). This is a redistribution, not a
-  uniform cost: GovReport +5.2, MultiNews +2.8, PassageCount +2.7 up; TREC -7.7, TriviaQA -3.5, RepoBench-P -2.5,
-  PassageRetrieval -2.0, MFQA -1.5 down.
-- Does not hold or does not move: variable tracking, MK-2, MK-3 and CWE at 16k do not move with any data tried.
-  Synthetic data also gives up "next-token pretraining on natural text only"; TLCE keeps it.
+  into the FS-L recipe at 743M, with two versions of the recall generator; the TLCE mask in place of the far-recall
+  mask; both together; a loss weight of 3 instead of 9; a training-only soft gate on the router. All from
+  FreeSolo-743M.
+- **Current best recipe: the FS-B recipe with 20% separator-varied recall chunks (`synth_recall_sep`; 4.12), two
+  seed pairs, FS-B launcher.** RULER mean 8k 31.9 -> 36.4, 16k 29.4 -> 33.5 (per pair +4.9 / +3.9 and +4.2 / +4.3).
+  Multi-fact accuracy under FS (2 / 4 / 8 facts): 46.5 / 27.3 / 13.3 % -> 68.0 / 49.8 / 29.5 %. Held-out cost,
+  LongBench-E, all 13 English tasks (4.8): mean 12.65 and 12.56 against 12.72 and 12.99 for the controls, pooled
+  difference -0.25 [-0.59, +0.09]. Per task the interval excludes zero for MFQA -1.97 [-3.44, -0.58], 2WikiMQA -1.50
+  [-2.53, -0.48], SAMSum -2.30 [-3.70, -0.87] and TriviaQA -2.87 [-4.84, -0.84] (down), and for TREC +4.83 [+1.75,
+  +7.92] and PassageCount +0.73 [+0.12, +1.41] (up; no correction for 13 tasks, and TREC differs by +7.33 [+3.00,
+  +11.83] between the two controls, so its gain is not interpretable). So: a gain on the task family the data
+  resembles, no reliable change of the held-out mean, and four held-out tasks lower.
+- The first generator (`synth_recall`, every question on a new line; 4.1) gave 34.5 / 32.6 at 8k / 16k and taught the
+  model to open an answer with a newline: SAMSum 8.9 / 6.2 against 15.2 / 16.7 for the controls, first generated
+  token a newline in 191 / 248 of 300 examples (controls 0). With varied separators SAMSum is 14.1 / 13.2 and the
+  counts are 110 / 151: the habit is halved, not removed. The evaluations that exist only for the first generator
+  (32k: 27.2 -> 30.9; FS-L launcher at 16k: 23.7 -> 29.6; multi-fact under FS-B: 56.5 / 30.0 / 16.8 % -> 69.5 / 52.3
+  / 38.4 %; 40% dose; data variants) are reported as before and were not repeated with the new one.
+- Dose: 10% separator-varied recall (one seed pair) gives RULER 36.0 / 31.9 and a LongBench 13-task mean of 12.98,
+  +0.26 [-0.25, +0.79] against its control; multi-fact 59 / 42 / 25.5 %. A second pair is running.
+- Loss weight 3 instead of 9 (control arm, two seed pairs, both stages on one corpus; 4.11): RULER 32.5 / 30.1 and
+  31.4 / 29.4 against 31.8 / 29.6 and 32.0 / 29.2 at weight 9. LongBench: first pair 13.27 against 12.72, +0.55
+  [+0.08, +1.02]; the second pair is complete on 12 tasks (13.40 against 13.07 on those; its MultiNews cell is
+  running); pooled over both pairs on these 12 tasks SAMSum +1.51 [+0.37, +2.70] and LCC +1.45 [+0.38, +2.60], no
+  task reliably down. So lowering the weight from 9 to 3 leaves the recipe's RULER result unchanged and is slightly
+  better on held-out tasks. The S-NIAH-1 collapse of the first weight-3 control (`zb_ctrl_b3`) was an artefact of
+  that run, whose two stages were trained on different corpus copies; it is not an effect of the weight.
+- TLCE without any synthetic data (two seed pairs, FS-B launcher; 4.4): 16k 32.8 and 31.5 vs controls 29.6 and 29.2
+  (mean +2.8). It is the only change that moves frequent-word extraction (35 and 33 vs 11 and 3 at 16k); outside
+  FWE it is within about a point of control. The 8k gain of the first pair is not reproduced by the second; under
+  the FS-L launcher only the FWE gain carries over; no multi-fact gain (37% vs 44% at two facts, first pair). On
+  LongBench it is a redistribution: -0.57 [-1.04, -0.11] on the 13-task mean, with GovReport +5.2, MultiNews +2.8,
+  PassageCount +2.7 up and TREC -7.7, TriviaQA -3.5, RepoBench-P -2.5, PassageRetrieval -2.0, MFQA -1.5 down. The
+  summarisation gain is use of the document, not output style: without the document the TLCE arms are below the
+  controls (GovReport 4.38 / 3.46 vs 6.44 / 5.51; MultiNews 0.003 / 0.003 vs 6.93 / 7.40; the near-zero MultiNews
+  outputs were not inspected).
+- Does not move with any data tried: variable tracking, MK-2, MK-3 and CWE at 16k. Diagnosis (5.1; teacher-forced
+  probes, n = 100, one checkpoint): the paper's dense baseline is near zero on the same cells; for MK-2 / MK-3 a few
+  heads find the right cell at the question's key tokens but the answer positions do not select it, and reading
+  more cells does not help; VT and CWE fail inside the dense local window too. A direction being tested, not a
+  result.
+- Synthetic data gives up "next-token pretraining on natural text only"; TLCE and the weight change keep it.
 - Inside the recipe (one seed pair; 4.10, 4.11, section 5): the end of stage 1 already gives the RULER result
   (control 31.7 / 30.4 at 8k / 16k, against 31.8 / 29.6 after stage 2; +20% recall 34.6 / 32.5 against 35.6 / 32.9).
-  With loss weight 3 the synthetic-recall arm keeps its RULER level (36.2 / 32.4) and TLCE loses most of its FWE
-  gain; the weight-3 control is not usable yet (unexplained S-NIAH-1 collapse, rerun in progress). The soft gate is
-  negative.
+  With loss weight 3 the first-generator recall arm keeps its RULER level (36.2 / 32.4) and TLCE loses most of its
+  FWE gain (both on a mixed corpus, one pair). The soft gate is negative.
 - Deviations from the reference protocol are material and listed in section 2: a different training corpus file
   (the 40BT file was not available), 4 GPUs instead of 8 / 16, a newer software stack, multi-fact prompts generated
   by us, a 13-task LongBench evaluator extended by us from the repository's four-task script. Our replication of
@@ -80,12 +96,12 @@ was trained on (also a column of `results/ruler_per_task.csv`):
 
 | Runs | Corpus |
 |---|---|
-| FS-B recipe: control and +20% recall (both seed pairs), 10%, 40%, confusable, recall+aggregation (seeds 42/43), three-way mix | the first 16 GB (about 8 billion tokens) of the canonical 100BT file `fineweb_edu_llama32k_100bt.bin` (SHA256 `a22c79ba...` for the full file) |
+| FS-B recipe: control and +20% recall (both seed pairs), 10%, 40%, confusable, recall+aggregation (seeds 42/43), three-way mix; separator-varied recall (`zb_synthsep`, `zb2_synthsep`, `zb_synthsep_p10`; 4.12); weight-3 controls `zb_ctrl_b3k`, `zb2_ctrl_b3k` (4.11), both stages | the first 16 GB (about 8 billion tokens) of the canonical 100BT file `fineweb_edu_llama32k_100bt.bin` (SHA256 `a22c79ba...` for the full file) |
 | FS-L recipe: control and +20% recall | the full canonical 100BT file |
 | TLCE and TLCE + 20% recall (seeds 42/43) | stage 1 on the full canonical 100BT file, stage 2 on the 16 GB prefix (the runs were moved between machines) |
 | TLCE, seeds 52/53 (`zb2_tlce`) | the 16 GB prefix, both stages |
 | end-of-stage-1 checkpoints (4.10) | the stage-1 checkpoints of `zb_ctrl` and `zb_synthdiv`: the 16 GB prefix |
-| loss weight 3: `zb_ctrl_b3`, `zb_synthdiv_b3`, `zb_tlce_b3` (4.11) | stage 1 on another machine, on a partial copy of a 100BT build with the shards in plain sorted order (same tokens, non-canonical order; the corpus of `zb2_aggmix`); stage 2 on the 16 GB prefix. Not the corpus of the weight-9 arms they are compared with |
+| loss weight 3, first runs: `zb_ctrl_b3`, `zb_synthdiv_b3`, `zb_tlce_b3` (4.11) | stage 1 on another machine, on a partial copy of a 100BT build with the shards in plain sorted order (same tokens, non-canonical order; the corpus of `zb2_aggmix`); stage 2 on the 16 GB prefix. Not the corpus of the weight-9 arms they are compared with; `zb_ctrl_b3` is superseded by `zb_ctrl_b3k` |
 | soft gate: `zb_sas`, `zb_sas_synthdiv` (section 5) | stage 1 on the full canonical 100BT file up to step 600, steps 600-800 and stage 2 on the 16 GB prefix (moved between machines) |
 | recall+aggregation, seeds 52/53 (`zb2_aggmix`) | a partial copy of a 100BT build with the shards in plain sorted order (same tokens, non-canonical order); treat this run as a weaker replicate |
 | plain-CPT 743M runs (4.5): `m743k_*` | the 16 GB prefix; `m743_*`: the full canonical 100BT file |
@@ -109,12 +125,12 @@ triton 3.1.0). The 341M runs were trained on a reference-version stack (torch 2.
    eager fallback is captured in the decode graph. The rebuttal-branch commit "Support 96-channel heads in fused
    short-range decode" fixes it; `FSB_DECODE_GRAPH=0` on main is a workaround. The two paths agree: released
    FreeSolo-B-743M at 16k scores 30.72 (main, `FSB_DECODE_GRAPH=0`) and 30.39 (rebuttal tree, graph on), at 4k 38.99
-   and 39.03; our `zb_synthdiv` at 16k 32.89 and 33.05. In the tables, the FS-B rows of `zb_ctrl`, `zb_synthdiv`
-   (4k / 8k / 16k), the released checkpoints and all `m743*` runs used main with `FSB_DECODE_GRAPH=0`; all other FS-B
-   rows (second seed pair, dose and variant arms, TLCE, end-of-stage-1, weight-3 and soft-gate arms, every 32k row
-   of the `zb*` runs) used the rebuttal tree with the graph on. The first-seed and second-seed FS-B numbers
-   therefore come from different decode paths, and so do the end-of-stage-1 rows and the final `zb_ctrl` /
-   `zb_synthdiv` rows they are compared with in 4.10.
+   and 39.03; our `zb_synthdiv` at 16k 32.89 and 33.05. In the tables, the FS-B rows of `zb_ctrl`, `zb_synthdiv` (4k /
+   8k / 16k), the released checkpoints and all `m743*` runs used main with `FSB_DECODE_GRAPH=0`; all other FS-B rows
+   (second seed pair, dose and variant arms, separator-varied recall, TLCE, end-of-stage-1, all weight-3 and soft-gate
+   arms, every 32k row of the `zb*` runs) used the rebuttal tree with the graph on. The first-seed and second-seed
+   FS-B numbers therefore come from different decode paths, and so do the end-of-stage-1 rows and the final `zb_ctrl`
+   / `zb_synthdiv` rows they are compared with in 4.10.
 2. All 341M FS-B launcher runs used the Triton fallback of the FS-B kernels, because the torch build on that machine
    has no bundled NVRTC. They reproduce the paper within about a point (4.7).
 
@@ -142,7 +158,8 @@ triton 3.1.0). The 341M runs were trained on a reference-version stack (torch 2.
   reproduces the four subset tasks exactly (identical generated tokens and scores), and its 13-task mean is 13.65
   against 13.27 in the paper (per task in 4.8). One known deviation from the official LongBench procedure, shared
   with the repository's evaluator: generation has no rule against a newline or EOS as the first token, which the
-  official `pred.py` applies to SAMSum. This matters only for our synthetic-data arms (4.8).
+  official `pred.py` applies to SAMSum. This matters only for our synthetic-data arms (4.8), and much less for
+  those trained with the separator-varied generator.
 - Seeds: stage 1 / stage 2 seeds 42 / 43 (the reference) and 52 / 53 (second pair). "One seed" below means the
   42 / 43 pair only.
 
@@ -172,8 +189,8 @@ A training chunk (4097 tokens as the trainer cuts it) is turned into a synthetic
 3. 2..5 of the facts (not more than F) are asked for at the end, each with one of 14 question templates followed
    directly by the value; the question block overwrites the tail of the chunk. Sequence length is unchanged.
    All 14 question templates begin with a newline, and one more newline precedes the block. A model trained on
-   this data tends to open an answer with a newline (4.8, SAMSum); a generator variant with varied separators is
-   being tested (section 8).
+   this data tends to open an answer with a newline (4.8, SAMSum). `synth_recall_sep` (below) removes that
+   regularity and is the generator to use.
 4. Every inserted statement ends at least 640 tokens before the question block (checked in `test_synth.py`), so the
    answer is outside the 512-token window. The loss is the ordinary LM loss over the whole chunk (with the recipe's
    far-recall weights where the recipe has them); the wrapper adds no weight of its own. The recipe's n-gram
@@ -185,11 +202,23 @@ A training chunk (4097 tokens as the trainer cuts it) is turned into a synthetic
 The decision and the generator use a random generator seeded from (`--seed`, process rank, worker id), separate from
 the trainer's chunk shuffling: the natural chunks and their order are the same with and without synthetic data.
 
+**Separator-varied version, `synth_recall_sep`.** Identical to `synth_recall` except for how the question block
+is laid out: each question keeps its template's leading newline with probability 1/2 and otherwise continues the
+current line after one of four separators (one space, two spaces, ` | `, ` ... `), in which case a newline inside
+the template (two templates have one before the answer part) becomes a space; the extra newline in front of the
+block is kept with probability 1/2; the block is tokenized as one string. So half of the questions no longer start
+on a new line, and the block itself starts with a newline in 3/4 of the chunks instead of all. Facts, keys, values,
+statement templates, placement and the 640-token gap are unchanged, and for the same generator state both modules
+draw the same facts and questions. The module imports its word lists and templates from `synth_recall`; its output
+was compared with the script that produced the reported runs on 400 corpus chunks (identical token sequences).
+We did not measure the far-recall mask coverage of item 4 on its chunks.
+
 Variants:
 
 | Module | Result tag | Content |
 |---|---|---|
-| `synth_recall` | `synthdiv` | as above |
+| `synth_recall` | `synthdiv` | as above (first generator) |
+| `synth_recall_sep` | `synthsep` | `synth_recall` with varied separators before the questions |
 | `synth_confusable` | `synthconf` | half plain `synth_recall`; half chunks whose keys share most tokens (same noun / adjective / first name / place, nearby numbers) and one attribute |
 | `synth_aggregation` | (only in mixes) | 3-8 made-up tags with strictly ordered counts, scattered as marker lines or given as one list; questions: most frequent, top two, count of one |
 | `synth_chains_tables` | (only in mixes) | chains "a is set to v; b copies a; ..." with questions for the value of a later name; or one block of 20-119 rows with opaque hex keys, 2-5 rows asked |
@@ -203,8 +232,10 @@ resembles UUID fragments, and two of the 32 syllables of the aggregation tags ("
 multi-fact generator's entity syllables. The task family (find a stated value for a key, answer at the end) is the
 same as RULER's needle tasks; this is the point of the data and the reason the held-out results in 4.8 matter.
 
-Dose: `SYNTH_P` 0.1, 0.2, 0.4 for recall; 0.2 for confusable and for the recall+aggregation mix; 0.3 for the
-three-way mix (so about 10% recall in both mixes). Examples: `data_examples.md`.
+Dose: `SYNTH_P` 0.1, 0.2, 0.4 for `synth_recall`; 0.1, 0.2 for `synth_recall_sep`; 0.2 for confusable and for the
+recall+aggregation mix; 0.3 for the three-way mix (so about 10% recall in both mixes). The confusable-key module
+and the two mixes build on `synth_recall`, i.e. on the newline-first question layout; they were not rerun with
+varied separators. Examples: `data_examples.md`.
 
 ### 3b. TLCE weighting
 
@@ -234,12 +265,20 @@ RULER numbers are means over 13 tasks unless a task count is given. Per-task sco
 document (means are computed from the unrounded scores); the exact values are in `results/ruler_per_task.md`. Run identifiers (`zb_ctrl`, ...) are the keys of the result files; `zb` = FS-B recipe,
 `zb2` = its second seed pair, `zl` = FS-L recipe.
 
+Order of this section: 4.1-4.7 and 4.9-4.10 are the experiments with the first recall generator (`synth_recall`)
+and with TLCE, as reported before; 4.8 is the held-out evaluation of all arms; 4.11 is the loss weight; 4.12 is the
+separator-varied generator, i.e. the current recipe. Where a statement about "synthetic recall" in 4.1-4.7 has been
+re-measured with the new generator, 4.12 says so.
+
 Reference numbers from the paper, used below (not our measurements): RULER mean at 2k / 4k / 8k / 16k for 743M:
 FS-B 42.1 / 37.7 / 31.8 / 30.4 (32k 26.8), FS-L 37.2 / 32.0 / 25.6 / 22.3, FS 39.4 / 34.0 / 27.6 / 23.1,
 **SWAN-GPT 45.7 / 37.2 / 32.0 / 30.5 (32k 28.6); SWAN-GPT two-fact accuracy 72-74%.** The SWAN-GPT model was trained
 without synthetic data and we have not evaluated it ourselves, on our prompts or otherwise.
 
 ### 4.1 FS-B recipe, control vs +20% synthetic recall, two seed pairs
+
+Recall data from the first generator (`synth_recall`). The same comparison with the separator-varied generator,
+at 8k and 16k only, is in 4.12.
 
 RULER mean:
 
@@ -290,10 +329,12 @@ Most wrong answers are another fact's value in every arm (for example 41 of 56 w
 two facts, 31 of 34 for the matching synthetic arm). With plain low-LR CPT instead of the far-recall recipe (400
 steps, 4.5) the same data moved two-fact accuracy only from 52% to 55%, so the effect on this probe appears with the
 far-recall-weighted recipe; we have not separated the weighting from the longer schedule (1600 vs 400 steps) and
-`cell_topk 16`. With loss weight 3 instead of 9 the two-fact accuracy is 61% (4.11; one run, different stage-1
+`cell_topk 16`. With loss weight 3 instead of 9 the two-fact accuracy is 61% (4.11 b; one run, different stage-1
 corpus), which points at the schedule or `cell_topk 16` more than at the size of the weight.
 
 ### 4.2 Dose and data variants (FS-B recipe, seeds 42/43 unless noted, FS-B launcher)
+
+All arms of this subsection use the first generator or modules built on it.
 
 Columns: RULER mean at 8k and 16k, the 13 tasks at 16k, multi-fact under FS (2 / 4 / 8 facts, %), and the mean of
 the LongBench four-task subset ("LB-4"; see 4.8 for what this subset does and does not measure, and for the 13-task
@@ -379,7 +420,9 @@ Multi-fact (FS operator, 2 / 4 / 8 facts, %): control 44 / 29 / 12.5; TLCE 37 / 
   gain of the first pair does not. Outside FWE the TLCE arms are within about a point of their controls.
 - For the first pair, stage 1 saw a different corpus file than the control (section 2).
 - Held-out behaviour (LongBench-E, both pairs) is in 4.8: a redistribution across tasks, with a small negative mean.
-- With beta 3 instead of 9 most of the FWE gain is gone (4.11).
+  Its gain on the two summarisation tasks disappears when the document is removed (4.8), so it is use of the
+  document.
+- With beta 3 instead of 9 most of the FWE gain is gone (4.11 b).
 
 ### 4.5 Earlier plain-CPT pairs at 743M (three seeds, background)
 
@@ -400,11 +443,12 @@ checkpoint under FS-B; the like-for-like comparison is 4.1. Multi-fact (FS, 2 / 
 
 ### 4.6 Position against the paper's SWAN-GPT numbers
 
-Paper SWAN-GPT 743M: 37.2 / 32.0 / 30.5 / 28.6 at 4k / 8k / 16k / 32k, two-fact 72-74%. FS-B recipe + 20% recall
-under the FS-B launcher (two-seed mean): 34.5 / 32.6 / 30.9 at 8k / 16k / 32k (4k: 43.8, one seed), two-fact 66.5%
-(FS) and 69.5% (FS-B). This is a comparison between a model trained with synthetic recall data and a published
-number for a model trained without it, on our corpus prefix and our multi-fact prompts. It is not a matched
-comparison and should not be reported as one.
+Paper SWAN-GPT 743M: 37.2 / 32.0 / 30.5 / 28.6 at 4k / 8k / 16k / 32k, two-fact 72-74%. FS-B recipe + 20% recall under
+the FS-B launcher (two-seed mean): 34.5 / 32.6 / 30.9 at 8k / 16k / 32k (4k: 43.8, one seed), two-fact 66.5% (FS) and
+69.5% (FS-B). With the separator-varied generator (4.12): 36.4 / 33.5 at 8k / 16k, two-fact 68% (FS); 4k, 32k and the
+FS-B-operator multi-fact were not run for it. This is a comparison between a model trained with synthetic recall data
+and a published number for a model trained without it, on our corpus prefix and our multi-fact prompts. It is not a
+matched comparison and should not be reported as one.
 
 ### 4.7 Released checkpoints on our stack next to the paper
 
@@ -426,12 +470,13 @@ S-NIAH-3 44); see the questions in section 8. We have no local result for FreeSo
 
 ### 4.8 Held-out check: LongBench-E (743M)
 
-Two evaluations: (a) all 13 English LongBench-E tasks under FS-B for eight checkpoints, with our extended evaluator
+Two evaluations: (a) all 13 English LongBench-E tasks under FS-B for thirteen checkpoints, with our extended evaluator
 (section 2); (b) the four-task subset that the repository's script prepares, for more arms and operators. (a) is
 the result to read; (b) was run first and its mean is not representative of (a).
 
 **(a) All 13 tasks, FS-B.** Full official test sets, score = 100 x mean over the examples of a task, "mean 12" leaves
-out SAMSum. `results/longbench13.md` has the per-pair differences as well.
+out SAMSum. `results/longbench13.md` has the per-pair differences as well. "Varied separators" is the
+`synth_recall_sep` generator (4.12); "weight 3" is the control with loss weight 3 on one corpus (4.11).
 
 | Checkpoint | Qasper | MFQA | Hotpot | 2Wiki | GovRep | MNews | SAMSum | TREC | Trivia | PCount | PRetr | LCC | Repo | mean 13 | mean 12 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -441,12 +486,28 @@ out SAMSum. `results/longbench13.md` has the per-pair differences as well.
 | control 52/53 | 6.63 | 14.77 | 6.29 | 7.83 | 14.55 | 11.98 | 16.66 | 26.17 | 21.26 | 0.85 | 4.93 | 15.61 | 21.32 | 12.99 | 12.68 |
 | +20% recall 42/43 | 6.33 | 12.09 | 6.74 | 7.54 | 14.69 | 13.76 | 8.95\* | 28.17 | 20.75 | 1.92 | 4.75 | 17.04 | 20.79 | 12.58\* | 12.88 |
 | +20% recall 52/53 | 6.90 | 11.53 | 6.50 | 6.78 | 14.88 | 12.62 | 6.25\* | 25.00 | 22.66 | 1.34 | 5.05 | 16.75 | 19.74 | 12.00\* | 12.48 |
+| +20% recall, varied separators 42/43 | 6.58 | 12.56 | 5.95 | 6.21 | 15.08 | 13.29 | 14.05 | 27.17 | 19.09 | 1.72 | 4.71 | 16.53 | 21.51 | 12.65 | 12.53 |
+| +20% recall, varied separators 52/53 | 5.79 | 12.02 | 6.36 | 6.73 | 14.45 | 12.42 | 13.24 | 27.50 | 18.36 | 2.10 | 5.06 | 16.87 | 22.44 | 12.56 | 12.51 |
+| +10% recall, varied separators 42/43 | 6.82 | 12.06 | 6.50 | 7.24 | 14.32 | 13.47 | 14.67 | 28.50 | 20.00 | 1.09 | 5.41 | 16.70 | 21.94 | 12.98 | 12.84 |
 | TLCE 42/43 | 6.76 | 12.94 | 7.19 | 7.26 | 20.15 | 15.98 | 14.14 | 13.00 | 17.70 | 4.02 | 2.58 | 17.30 | 19.94 | 12.23 | 12.07 |
 | TLCE 52/53 | 6.41 | 12.66 | 6.00 | 7.80 | 19.40 | 15.32 | 15.96 | 16.67 | 18.58 | 3.80 | 4.69 | 14.79 | 18.42 | 12.35 | 12.04 |
 | +20% confusable 42/43 | 6.24 | 12.74 | 6.99 | 7.37 | 15.34 | 13.62 | 9.58\* | 23.67 | 19.31 | 2.40 | 5.10 | 16.87 | 22.65 | 12.45\* | 12.69 |
+| control, weight 3, 42/43 | 6.79 | 14.71 | 6.99 | 7.71 | 15.03 | 13.56 | 16.62 | 21.50 | 21.46 | 1.04 | 6.02 | 17.96 | 23.09 | 13.27 | 12.99 |
+| control, weight 3, 52/53 | 6.63 | 15.57 | 6.60 | 7.70 | 13.78 | running | 18.30 | 24.50 | 22.59 | 1.38 | 5.79 | 16.67 | 21.25 | - | - |
 | released, without the document | 3.89 | 12.80 | 5.00 | 7.90 | 4.29 | 8.52 | 13.19 | 0.67 | 21.09 | 4.89 | 6.48 | 17.31 | 24.60 | 10.05 | 9.79 |
 
-\* SAMSum is not scored faithfully for these three arms (see the reading below); compare them on "mean 12".
+\* SAMSum is not scored faithfully for these three arms (see the reading below); compare them on "mean 12". The
+MultiNews cell of the second weight-3 control was still running when this was written (an earlier attempt was
+aborted and is not used), so that row has no mean.
+
+Without the document, the two summarisation tasks only (run to test where TLCE's gain comes from):
+
+| Checkpoint | GovReport, no document | MultiNews, no document | GovReport, with | MultiNews, with |
+|---|---|---|---|---|
+| control 42/43 | 6.44 | 6.93 | 14.61 | 13.69 |
+| control 52/53 | 5.51 | 7.40 | 14.55 | 11.98 |
+| TLCE 42/43 | 4.38 | 0.003 | 20.15 | 15.98 |
+| TLCE 52/53 | 3.46 | 0.003 | 19.40 | 15.32 |
 
 Differences with 95% intervals (paired bootstrap over examples clustered by document, 5000 resamples; the means
 resample the tasks independently; \* = interval excludes 0; no correction for testing 13 tasks):
@@ -454,8 +515,13 @@ resample the tasks independently; \* = interval excludes 0; no correction for te
 | Difference | Qasper | MFQA | Hotpot | 2Wiki | GovRep | MNews | SAMSum | TREC | Trivia | PCount | PRetr | LCC | Repo | mean 13 | mean 12 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | +20% recall - control, two pairs pooled | +0.16 [-0.44, +0.79] | -2.45 [-3.83, -1.12]\* | -0.08 [-0.82, +0.70] | -0.81 [-1.80, +0.13] | +0.21 [-0.36, +0.78] | +0.35 [-0.29, +1.02] | -8.35 [-9.66, -7.03]\* | +4.08 [+1.25, +7.08]\* | +0.11 [-1.94, +2.09] | +0.46 [-0.13, +1.04] | -0.70 [-1.84, +0.33] | +1.03 [-0.17, +2.30] | -1.36 [-2.59, -0.22]\* | -0.56 [-0.93, -0.22]\* | +0.08 [-0.29, +0.45] |
+| +20% recall, varied separators - control, two pairs pooled | -0.27 [-0.90, +0.36] | -1.97 [-3.44, -0.58]\* | -0.55 [-1.26, +0.18] | -1.50 [-2.53, -0.48]\* | +0.19 [-0.37, +0.74] | +0.03 [-0.55, +0.61] | -2.30 [-3.70, -0.87]\* | +4.83 [+1.75, +7.92]\* | -2.87 [-4.84, -0.84]\* | +0.73 [+0.12, +1.41]\* | -0.71 [-1.63, +0.22] | +0.83 [-0.24, +1.92] | +0.35 [-0.74, +1.45] | -0.25 [-0.59, +0.09] | -0.07 [-0.43, +0.28] |
+| varied separators - first generator (both +20%), two pairs pooled | -0.43 [-1.10, +0.17] | +0.48 [-0.48, +1.47] | -0.47 [-1.14, +0.19] | -0.69 [-1.51, +0.11] | -0.02 [-0.60, +0.57] | -0.33 [-0.88, +0.24] | +6.05 [+4.94, +7.14]\* | +0.75 [-2.42, +3.92] | -2.98 [-4.85, -1.14]\* | +0.27 [-0.39, +0.99] | -0.01 [-1.03, +1.06] | -0.20 [-1.44, +1.01] | +1.71 [+0.70, +2.74]\* | +0.32 [-0.02, +0.66] | -0.16 [-0.53, +0.21] |
+| +10% recall, varied separators - control, 42/43 | +0.54 [-0.21, +1.39] | -1.69 [-3.26, -0.10]\* | -0.60 [-1.56, +0.37] | -0.86 [-2.03, +0.36] | -0.29 [-1.10, +0.51] | -0.22 [-1.01, +0.59] | -0.55 [-2.38, +1.35] | +9.67 [+5.67, +14.00]\* | -1.91 [-5.01, +1.18] | -0.41 [-1.27, +0.37] | -0.85 [-2.40, +0.58] | +0.58 [-0.91, +2.09] | +0.01 [-1.64, +1.65] | +0.26 [-0.25, +0.79] | +0.33 [-0.19, +0.88] |
 | TLCE - control, two pairs pooled | +0.13 [-0.51, +0.74] | -1.45 [-2.82, -0.13]\* | -0.11 [-0.93, +0.78] | -0.44 [-1.68, +0.75] | +5.19 [+4.48, +5.92]\* | +2.81 [+2.16, +3.48]\* | -0.89 [-2.24, +0.47] | -7.67 [-11.67, -3.83]\* | -3.45 [-5.77, -1.11]\* | +2.74 [+1.83, +3.66]\* | -1.96 [-3.55, -0.52]\* | +0.18 [-1.22, +1.61] | -2.45 [-3.86, -1.05]\* | -0.57 [-1.04, -0.11]\* | -0.54 [-1.04, -0.05]\* |
 | +20% confusable - control, 42/43 | -0.03 [-0.83, +0.77] | -1.01 [-2.38, +0.42] | -0.12 [-1.07, +0.85] | -0.73 [-1.97, +0.52] | +0.73 [-0.12, +1.57] | -0.06 [-0.86, +0.73] | -5.65 [-7.48, -3.80]\* | +4.83 [+0.67, +9.17]\* | -2.61 [-5.19, +0.00] | +0.91 [+0.06, +1.77]\* | -1.16 [-2.75, +0.27] | +0.75 [-1.06, +2.57] | +0.72 [-1.00, +2.47] | -0.26 [-0.75, +0.23] | +0.19 [-0.33, +0.70] |
+| control weight 3 - control weight 9, 42/43 | +0.51 [-0.20, +1.31] | +0.96 [-0.37, +2.39] | -0.12 [-1.06, +0.83] | -0.39 [-1.60, +0.79] | +0.42 [-0.42, +1.29] | -0.13 [-0.93, +0.63] | +1.39 [-0.19, +2.99] | +2.67 [-1.33, +6.67] | -0.46 [-3.11, +2.02] | -0.46 [-1.27, +0.40] | -0.24 [-1.41, +0.86] | +1.84 [+0.06, +3.65]\* | +1.16 [-0.49, +2.82] | +0.55 [+0.08, +1.02]\* | +0.48 [-0.01, +0.98] |
+| control weight 3 - control weight 9, two pairs pooled (12 tasks) | +0.26 [-0.35, +0.86] | +0.88 [-0.15, +1.93] | +0.10 [-0.57, +0.78] | -0.26 [-1.20, +0.56] | -0.18 [-0.75, +0.38] | - | +1.51 [+0.37, +2.70]\* | +0.50 [-2.58, +3.67] | +0.43 [-1.50, +2.39] | +0.04 [-0.50, +0.62] | +0.31 [-0.41, +1.02] | +1.45 [+0.38, +2.60]\* | +0.54 [-0.59, +1.59] | - | - |
 | seed noise: control 52/53 - control 42/43 | +0.35 [-0.54, +1.25] | +1.02 [-0.48, +2.45] | -0.81 [-1.72, +0.10] | -0.27 [-1.45, +0.91] | -0.06 [-0.87, +0.77] | -1.71 [-2.45, -0.95]\* | +1.44 [-0.21, +3.04] | +7.33 [+3.00, +11.83]\* | -0.66 [-3.51, +2.21] | -0.65 [-1.44, +0.06] | -1.33 [-2.44, -0.16]\* | -0.51 [-2.15, +1.18] | -0.61 [-2.46, +1.35] | +0.27 [-0.23, +0.79] | +0.17 [-0.35, +0.72] |
 | controls (two pairs) - released | -0.11 [-0.85, +0.61] | -0.38 [-1.59, +0.73] | -0.67 [-1.44, +0.08] | -0.43 [-1.55, +0.66] | +0.71 [-0.02, +1.42] | -0.29 [-1.02, +0.47] | +1.42 [+0.02, +2.79]\* | +0.00 [-3.75, +3.75] | -0.77 [-3.47, +1.80] | -1.25 [-2.14, -0.40]\* | -0.73 [-2.11, +0.61] | -4.58 [-6.07, -3.16]\* | -3.32 [-4.90, -1.71]\* | -0.80 [-1.23, -0.37]\* | -0.99 [-1.44, -0.53]\* |
 | released: with - without the document | +2.68 [+1.76, +3.64]\* | +1.84 [+0.37, +3.38]\* | +2.37 [+1.41, +3.34]\* | +0.49 [-0.84, +1.85] | +9.58 [+8.88, +10.33]\* | +4.60 [+3.85, +5.38]\* | +1.33 [-0.36, +3.05] | +21.83 [+17.17, +26.67]\* | +1.27 [-1.87, +4.44] | -2.47 [-3.67, -1.34]\* | -0.16 [-1.94, +1.76] | +3.14 [+1.68, +4.61]\* | +0.34 [-1.25, +2.00] | +3.60 [+3.08, +4.13]\* | +3.79 [+3.23, +4.37]\* |
@@ -471,12 +537,13 @@ Reading:
   MFQA +1.8. Not distinguishable from zero: 2WikiMQA, SAMSum, TriviaQA, RepoBench-P, PassageRetrieval. PassageCount
   is lower with the document (-2.5) and, like PassageRetrieval (6.3), close to its floor. So about half of the tasks
   are informative about long-range use; measured on the released checkpoint only.
-- **Synthetic recall, mean.** -0.56 [-0.93, -0.22] on 13 tasks, all of it SAMSum (-8.35); +0.08 [-0.29, +0.45] on
-  the other 12 (per pair +0.37 [-0.16, +0.89] and -0.20 [-0.73, +0.32]). No task improves except TREC (+4.08), and
-  that is seed noise: the two pairs give +9.33 and -1.17, and control-to-control is +7.33 [+3.00, +11.83].
-- **Synthetic recall, what remains negative.** MFQA -2.45 [-3.83, -1.12] (both pairs: -1.66, -3.23); RepoBench-P
-  -1.36 [-2.59, -0.22] (pairs -1.14, -1.58; RepoBench-P does not use the document here, and -1.02 of it is present
-  with the document removed, table (b), so it is a text / code quality cost, not a retrieval one); and the
+- **Synthetic recall, first generator, mean.** -0.56 [-0.93, -0.22] on 13 tasks, all of it SAMSum (-8.35); +0.08
+  [-0.29, +0.45] on the other 12 (per pair +0.37 [-0.16, +0.89] and -0.20 [-0.73, +0.32]). No task improves except
+  TREC (+4.08), and that is seed noise: the two pairs give +9.33 and -1.17, and control-to-control is +7.33 [+3.00,
+  +11.83].
+- **Synthetic recall, first generator, what remains negative.** MFQA -2.45 [-3.83, -1.12] (both pairs: -1.66, -3.23);
+  RepoBench-P -1.36 [-2.59, -0.22] (pairs -1.14, -1.58; RepoBench-P does not use the document here, and -1.02 of it is
+  present with the document removed, table (b), so it is a text / code quality cost, not a retrieval one); and the
   newline-first habit.
 - **SAMSum scoring caveat.** The official scoring keeps the first line of the prediction, and the official
   `pred.py` does not allow a newline or EOS as the first generated token for this task. The repository's generator
@@ -484,19 +551,54 @@ Reading:
   for the two +20% recall arms and in 190 for the confusable-key arm (0, 0, 0, 0 and 2 for the released checkpoint,
   the controls and the TLCE arms); the scored first line is empty in 129, 185 and 132 of the 300 examples. With the
   official first-token rule these arms would score differently; we have not measured by how much. The habit is a
-  side effect of our templates, which all start a question on a new line (3a), and is a defect of the data.
+  side effect of the first generator's templates, which all start a question on a new line (3a), and is a defect
+  of that data.
+- **Separator-varied recall: SAMSum and the newline habit.** With `synth_recall_sep` the first generated token is a
+  newline in 110 and 151 of 300 SAMSum examples (20%, the two pairs) and 89 (10%), against 191 and 248 with the first
+  generator and 0 for the controls: the habit is roughly halved, not removed. The scored first line is now empty in
+  only 10, 6 and 2 examples (the scoring strips leading newlines, so a newline-first answer is lost only when nothing
+  but whitespace follows on its first line), so SAMSum is scored close to faithfully: 14.05 and 13.24 against 8.95 and
+  6.25 with the first generator (+6.05 [+4.94, +7.14]) and 15.23 and 16.66 for the controls (-2.30 [-3.70, -0.87];
+  pairs -1.17, -3.43). A deficit of about two points remains.
+- **Separator-varied recall, mean.** -0.25 [-0.59, +0.09] on 13 tasks (pairs -0.07 [-0.55, +0.42] and -0.42 [-0.91,
+  +0.07]), -0.07 [-0.43, +0.28] without SAMSum. Not distinguishable from the controls, and not distinguishable from
+  the first generator either (+0.32 [-0.02, +0.66] on 13 tasks, -0.16 [-0.53, +0.21] on 12).
+- **Separator-varied recall, per task.** Intervals that exclude zero, pooled (per pair in brackets): MFQA -1.97
+  [-3.44, -0.58] (-1.19, -2.74), 2WikiMQA -1.50 [-2.53, -0.48] (-1.89, -1.10), SAMSum (above), TriviaQA -2.87 [-4.84,
+  -0.84] (-2.83, -2.90) down; TREC +4.83 [+1.75, +7.92] (+8.33, +1.33) and PassageCount +0.73 [+0.12, +1.41] (+0.22,
+  +1.25) up. TREC is not interpretable (control-to-control +7.33 [+3.00, +11.83]); PassageCount is near its floor
+  (0.85-2.10). No correction for 13 tasks. Against the first generator: the MFQA deficit is unchanged (+0.48 [-0.48,
+  +1.47]); RepoBench-P is no longer below control (+0.35 [-0.74, +1.45]; +1.71 [+0.70, +2.74] against the first
+  generator); TriviaQA is lower than with the first generator (-2.98 [-4.85, -1.14]), where it was at control level.
+  TriviaQA is one of the three tasks scored on the first line; we have not looked at whether the new deficit is a
+  formatting effect of the separators or a real one. 2WikiMQA does not use the document at this scale (row "released:
+  with - without").
+- **10% separator-varied recall** (one pair): +0.26 [-0.25, +0.79] on 13 tasks, +0.33 [-0.19, +0.88] on 12; MFQA -1.69
+  [-3.26, -0.10] and TREC +9.67 [+5.67, +14.00] are the only intervals that exclude zero.
+- **Loss weight 3** (control arms; details in 4.11): first pair +0.55 [+0.08, +1.02] on 13 tasks; pooled over both
+  pairs on the 12 tasks available, SAMSum +1.51 [+0.37, +2.70] and LCC +1.45 [+0.38, +2.60], no other interval
+  excludes zero.
 - **TLCE.** -0.57 [-1.04, -0.11] on 13 tasks, -0.54 [-1.04, -0.05] on 12; a redistribution. Up: GovReport +5.19,
   MultiNews +2.81, PassageCount +2.74 (each in both pairs). Down: TREC -7.67 (pairs -5.83, -9.50; but note the
   control seed noise on this task), TriviaQA -3.45, RepoBench-P -2.45, PassageRetrieval -1.96 (pairs -3.68, -0.24),
   MFQA -1.45. The two summarisation tasks, which use the document, gain; the few-shot classification task, which
   uses it most, loses.
+- **TLCE's summarisation gain is use of the document, not output style.** Without the document (table above) the TLCE
+  arms are below the controls on both tasks: GovReport 4.38 and 3.46 against 6.44 and 5.51 (-2.06 [-2.17, -1.95]
+  pooled), MultiNews 0.003 and 0.003 against 6.93 and 7.40. If the gain with the document (+5.19, +2.81) were a matter
+  of producing summary-like text, it would persist without the document; it reverses. The near-zero MultiNews score of
+  both TLCE arms without the document (the same value for both seed pairs, with 512 generated tokens per example and
+  no empty prediction) was not inspected further; we do not know what these outputs are, and the MultiNews half of
+  this statement rests on them.
 - **Confusable keys** (one pair): -0.26 [-0.75, +0.23] on 13 tasks, +0.19 [-0.33, +0.70] on 12; same SAMSum problem.
 - **Controls against the released checkpoint**: -0.80 [-1.23, -0.37], from LCC (-4.58) and RepoBench-P (-3.32).
 
 **(b) Four-task subset** (multifieldqa_en, hotpotqa, 2wikimqa, repobench-p; `eval_longbench.py`; full test sets).
 This subset contains the two tasks on which synthetic recall is negative and, by the row above, two tasks that
 barely use the document (2WikiMQA, RepoBench-P); its mean overstates the held-out cost. It is kept because more
-arms have it. Details and the remaining intervals: `results/longbench.md`.
+arms have it. All recall arms in this table use the first generator (`synth_recall`); the subset values of the
+separator-varied arms and of the weight-3 controls on one corpus can be read from table (a). Details and the
+remaining intervals: `results/longbench.md`.
 
 | Run | Operator | MFQA | HotpotQA | 2WikiMQA | RepoBench-P | mean of 4 | mean without the document |
 |---|---|---|---|---|---|---|---|
@@ -517,9 +619,9 @@ arms have it. Details and the remaining intervals: `results/longbench.md`.
 | TLCE + 20% recall 42/43 | FS-B | 11.74 | 6.65 | 7.43 | 18.20 | 11.00 | not run |
 | control, end of stage 1 (4.10) | FS-B | 14.61 | 7.49 | 7.50 | 22.05 | 12.91 | not run |
 | +20% recall, end of stage 1 (4.10) | FS-B | 11.93 | 6.45 | 7.11 | 19.62 | 11.28 | not run |
-| control, loss weight 3 (4.11) | FS-B | 15.53 | 8.13 | 7.37 | 21.22 | 13.06 | not run |
-| +20% recall, loss weight 3 (4.11) | FS-B | 13.17 | 7.08 | 7.24 | 20.02 | 11.88 | not run |
-| TLCE, beta 3 (4.11) | FS-B | 13.92 | 6.33 | 7.86 | 20.16 | 12.07 | not run |
+| control, loss weight 3, mixed corpus (4.11 b; superseded) | FS-B | 15.53 | 8.13 | 7.37 | 21.22 | 13.06 | not run |
+| +20% recall, loss weight 3, mixed corpus (4.11 b) | FS-B | 13.17 | 7.08 | 7.24 | 20.02 | 11.88 | not run |
+| TLCE, beta 3, mixed corpus (4.11 b) | FS-B | 13.92 | 6.33 | 7.86 | 20.16 | 12.07 | not run |
 | control 42/43, 52/53 | FS-L | 13.51, 13.93 | 6.63, 6.19 | 7.58, 7.63 | 22.22, 21.34 | 12.49, 12.27 | not run |
 | +20% recall 42/43, 52/53 | FS-L | 12.11, 12.45 | 6.16, 6.31 | 8.48, 8.23 | 20.91, 20.08 | 11.91, 11.77 | not run |
 
@@ -591,34 +693,126 @@ like the final one. FS-B launcher; per-task columns at 16k; "LB-4" is the four-t
   0.3 on the mean where we ran both); tau was calibrated per checkpoint. We did not evaluate stage 1 at 32k, under the
   FS-L launcher, on multi-fact or on the 13 LongBench tasks.
 
-### 4.11 Loss weight 3 instead of 9 (seeds 42/43, one pair)
+### 4.11 Loss weight 3 instead of 9
 
 Far-recall beta 3 with switch beta 3 (stage 1) then 16 (stage 2), in place of 9 with 9 then 49; for TLCE, beta 3
-in place of 9. Everything else as the weight-9 arms, except the corpus: stage 1 of these three runs was trained on
-another machine on a partial copy of the 100BT build in plain sorted shard order, stage 2 on the 16 GB prefix
-(section 2). FS-B launcher; per-task columns at 16k; multi-fact under FS (2 / 4 / 8 facts, %); LB-4 as above.
+in place of 9. Everything else as the weight-9 arms. There are two sets of runs: (a) the control at weight 3 on two
+seed pairs with both stages on the 16 GB prefix, i.e. on the corpus of the weight-9 controls; (b) the first
+weight-3 runs (one seed pair: control, +20% recall, TLCE), whose stage 1 was trained on a different corpus copy.
+FS-B launcher; per-task columns at 16k; multi-fact under FS (2 / 4 / 8 facts, %).
+
+**(a) Control at weight 3 against weight 9, two seed pairs, one corpus.** "LB-13" is the 13-task LongBench mean
+(4.8 a).
+
+| Arm | 8k | 16k | S1 | S2 | S3 | MK1 | MK2 | MK3 | MQ | MV | VT | CWE | FWE | QA1 | QA2 | multi-fact | LB-13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| control, weight 9, 42/43 (`zb_ctrl`) | 31.79 | 29.64 | 81 | 90 | 90 | 28 | 1 | 0 | 27 | 26 | 0 | 5 | 11 | 12 | 14 | 44 / 29 / 12.5 | 12.72 |
+| control, weight 3, 42/43 (`zb_ctrl_b3k`) | 32.51 | 30.12 | 100 | 89 | 84 | 30 | 1 | 0 | 24 | 23 | 0 | 5 | 9 | 14 | 12 | 47 / 23 / 12.75 | 13.27 |
+| control, weight 9, 52/53 (`zb2_ctrl`) | 31.95 | 29.17 | 98 | 87 | 83 | 23 | 1 | 0 | 27 | 24 | 0 | 3 | 3 | 12 | 18 | 49 / 25.5 / 14 | 12.99 |
+| control, weight 3, 52/53 (`zb2_ctrl_b3k`) | 31.43 | 29.35 | 99 | 87 | 81 | 33 | 1 | 0 | 25 | 24 | 0 | 4 | 7 | 11 | 10 | 50 / 25 / 13.75 | 12 of 13 tasks |
+
+- RULER: two-pair mean 31.97 / 29.74 at weight 3 against 31.87 / 29.41 at weight 9 (8k / 16k). The differences
+  (+0.1, +0.3) are below the seed spread. Per task at 16k (two-pair means) S-NIAH-1 is 99.5 against 89.5, which is
+  the low first weight-9 seed; multi-query and multi-value are 24.6 / 23.4 against 26.9 / 25.5 and QA-2 11 against
+  16; MK-1 31.5 against 25.5. With 100 examples per task and two pairs none of these is established.
+- S-NIAH-1 is 99 / 100 and 100 / 99 at 8k / 16k in the two weight-3 controls.
+- Multi-fact accuracy is unchanged (47 / 23 / 12.75 and 50 / 25 / 13.75 against 44 / 29 / 12.5 and 49 / 25.5 / 14).
+- LongBench, first pair (13 tasks): 13.27 against 12.72, +0.55 [+0.08, +1.02]; without SAMSum +0.48 [-0.01, +0.98].
+  LCC +1.84 [+0.06, +3.65] is the only single task whose interval excludes zero.
+- LongBench, second pair: 12 of the 13 tasks are complete; the MultiNews cell was still running when this was written.
+  On those 12 tasks the mean is 13.40 against 13.07 for the weight-9 control. SAMSum +1.64 [+0.15, +3.09] and
+  PassageRetrieval +0.86 [+0.18, +1.58] are up, GovReport -0.77 [-1.56, -0.01] is down.
+- LongBench, both pairs pooled on the 12 tasks available: SAMSum +1.51 [+0.37, +2.70] and LCC +1.45 [+0.38, +2.60]; no
+  other interval excludes zero and none is reliably negative (GovReport -0.18 [-0.75, +0.38]). The mean over these 12
+  tasks is 13.32 against 12.85 (+0.47); we give no interval for it, because the tabulator computes mean intervals for
+  complete rows only. The gap to the released checkpoint on the code tasks (section 2) narrows in the first pair only
+  (LCC 17.96 and 16.67, RepoBench-P 23.09 and 21.25, against 20.45 and 24.95).
+- Reading: lowering the weight from 9 to 3 leaves the recipe's RULER result unchanged and is slightly better on the
+  held-out tasks (significant on the 13-task mean in the one complete pair, same sign on 12 tasks in the other).
+  Two seed pairs, our corpus prefix and topology, control arm only. We did not try other weights, and we have not
+  yet combined weight 3 with the separator-varied recall data (running, section 8).
+
+**(b) The first weight-3 runs (seeds 42/43, mixed corpus).** Stage 1 of these three runs was trained on another
+machine on a partial copy of the 100BT build in plain sorted shard order, stage 2 on the 16 GB prefix (section 2).
+"LB-4" is the four-task LongBench subset mean (4.8 b).
 
 | Arm | 8k | 16k | S1 | S2 | S3 | MK1 | MK2 | MK3 | MQ | MV | VT | CWE | FWE | QA1 | QA2 | multi-fact | LB-4 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | control, weight 9 (`zb_ctrl`) | 31.79 | 29.64 | 81 | 90 | 90 | 28 | 1 | 0 | 27 | 26 | 0 | 5 | 11 | 12 | 14 | 44 / 29 / 12.5 | 12.72 |
-| control, weight 3 (`zb_ctrl_b3`) | 27.38 | 24.92 | 24 | 94 | 87 | 25 | 1 | 1 | 26 | 21 | 1 | 6 | 9 | 14 | 16 | 48 / 23.5 / 12.75 | 13.06 |
+| control, weight 3, mixed corpus (`zb_ctrl_b3`; superseded by `zb_ctrl_b3k`) | 27.38 | 24.92 | 24 | 94 | 87 | 25 | 1 | 1 | 26 | 21 | 1 | 6 | 9 | 14 | 16 | 48 / 23.5 / 12.75 | 13.06 |
 | +20% recall, weight 9 (`zb_synthdiv`) | 35.64 | 32.89 | 99 | 93 | 91 | 37 | 2 | 0 | 35 | 34 | 0 | 6 | 9 | 9 | 13 | 66 / 48 / 26.25 | 11.79 |
-| +20% recall, weight 3 (`zb_synthdiv_b3`) | 36.16 | 32.39 | 100 | 94 | 85 | 38 | 2 | 0 | 36 | 31 | 0 | 4 | 9 | 8 | 14 | 61 / 43 / 25.5 | 11.88 |
+| +20% recall, weight 3, mixed corpus (`zb_synthdiv_b3`) | 36.16 | 32.39 | 100 | 94 | 85 | 38 | 2 | 0 | 36 | 31 | 0 | 4 | 9 | 8 | 14 | 61 / 43 / 25.5 | 11.88 |
 | TLCE, beta 9 (`zb_tlce`) | 34.33 | 32.82 | 97 | 89 | 84 | 40 | 1 | 0 | 27 | 30 | 0 | 4 | 35 | 9 | 12 | 37 / 25 / 11.5 | 11.83 |
-| TLCE, beta 3 (`zb_tlce_b3`) | 33.53 | 30.71 | 99 | 90 | 87 | 25 | 1 | 0 | 25 | 28 | 1 | 6 | 13 | 14 | 11 | 36 / 23.5 / 13.5 | 12.07 |
+| TLCE, beta 3, mixed corpus (`zb_tlce_b3`) | 33.53 | 30.71 | 99 | 90 | 87 | 25 | 1 | 0 | 25 | 28 | 1 | 6 | 13 | 14 | 11 | 36 / 23.5 / 13.5 | 12.07 |
 
-- **The weight-3 control is not to be trusted yet.** Its S-NIAH-1 under FS-B is 35 at 8k and 24 at 16k, with every
-  other task at the usual level (mean of the other twelve tasks at 16k: 25.0, against 25.4 for the weight-9
-  control). We have no explanation (the weight, the different stage-1 corpus, or a fault in the run); a rerun
-  entirely on the 16 GB prefix is in progress (section 8). Until then there is no valid weight-3 control, and the
-  weight-3 arms below are compared with the weight-9 arms only.
-- Synthetic recall keeps its RULER level at weight 3 (36.16 / 32.39 vs 35.64 / 32.89). Its multi-fact accuracy is
-  slightly lower (61 / 43 / 25.5 vs 66 / 48 / 26.25; n = 100 / 200 / 400) and its LongBench subset mean is the
-  same (11.88 vs 11.79), i.e. the MFQA / RepoBench-P deficit does not shrink with the weight.
+- **The S-NIAH-1 collapse of `zb_ctrl_b3` is not an effect of the weight.** That run has S-NIAH-1 35 at 8k and 24
+  at 16k with every other task at the usual level (mean of the other twelve tasks at 16k: 25.0, against 25.4 for
+  the weight-9 control). With both stages on one corpus the weight-3 control has 99-100 on two seed pairs (a), so
+  the collapse belongs to that run, whose two stages saw different corpus copies. We did not isolate the mechanism:
+  `zb_synthdiv_b3` and `zb_tlce_b3` were trained with the same corpus switch and have S-NIAH-1 99-100, so the
+  switch alone does not always produce it. The `zb_ctrl_b3` rows are kept in the result tables, labelled as
+  superseded; do not use them.
+- Synthetic recall (first generator) keeps its RULER level at weight 3 (36.16 / 32.39 vs 35.64 / 32.89). Its
+  multi-fact accuracy is slightly lower (61 / 43 / 25.5 vs 66 / 48 / 26.25; n = 100 / 200 / 400) and its LongBench
+  subset mean is the same (11.88 vs 11.79), i.e. the MFQA / RepoBench-P deficit does not shrink with the weight.
 - TLCE with beta 3 loses most of the FWE gain (8k 15 vs 30, 16k 13 vs 35; weight-9 control 15 and 11) and with it
   the 16k advantage (30.71 vs 32.82); MK-1 at 16k is also lower (25 vs 40). Multi-fact is unchanged.
 - One seed pair, and the corpus differs from the weight-9 arms, so the weight and the corpus are confounded in
-  every row of this comparison.
+  the recall and TLCE rows of (b). They have no weight-3 control on their own corpus; (a) is on the prefix.
+
+### 4.12 Separator-varied recall data (`synth_recall_sep`): the current recipe
+
+The FS-B recipe with `synth_recall_sep` (3a) in place of `synth_recall`: 20% on both seed pairs (`zb_synthsep`,
+`zb2_synthsep`) and 10% on the first (`zb_synthsep_p10`). Both stages on the 16 GB prefix, loss weight 9, everything
+else as in 4.1. It was written to remove the newline-first habit of 4.8. FS-B launcher (rebuttal tree, decode graph
+on), 8k and 16k.
+
+| Length | Arm | mean | S1 | S2 | S3 | MK1 | MK2 | MK3 | MQ | MV | VT | CWE | FWE | QA1 | QA2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8k | control, mean of two pairs | 31.87 | 93.5 | 93.5 | 86.0 | 31.5 | 1.5 | 1.0 | 31.1 | 28.4 | 0.6 | 8.1 | 9.2 | 16.5 | 13.5 |
+| 8k | +20% first generator, mean of two pairs | 34.48 | 100.0 | 97.0 | 93.5 | 35.0 | 2.5 | 0.5 | 38.0 | 35.2 | 0.6 | 11.2 | 7.7 | 12.0 | 15.0 |
+| 8k | +20% varied separators, 42/43 | 36.64 | 99 | 98 | 99 | 49 | 5 | 0 | 44 | 36 | 1 | 10 | 9 | 16 | 10 |
+| 8k | +20% varied separators, 52/53 | 36.13 | 100 | 100 | 94 | 56 | 5 | 0 | 41 | 36 | 1 | 9 | 2 | 10 | 15 |
+| 8k | +20% varied separators, mean of two pairs | 36.39 | 99.5 | 99.0 | 96.5 | 52.5 | 5.0 | 0.0 | 42.5 | 36.5 | 0.7 | 9.7 | 5.7 | 13.0 | 12.5 |
+| 8k | +10% varied separators, 42/43 | 36.03 | 88 | 100 | 95 | 40 | 4 | 0 | 41 | 39 | 1 | 13 | 15 | 16 | 16 |
+| 16k | control, mean of two pairs | 29.41 | 89.5 | 88.5 | 86.5 | 25.5 | 1.0 | 0.0 | 26.9 | 25.5 | 0.1 | 3.8 | 7.0 | 12.0 | 16.0 |
+| 16k | +20% first generator, mean of two pairs | 32.65 | 99.5 | 93.5 | 89.0 | 40.5 | 2.0 | 0.0 | 34.9 | 32.9 | 0.2 | 4.3 | 6.2 | 9.5 | 12.0 |
+| 16k | +20% varied separators, 42/43 | 33.52 | 100 | 95 | 93 | 41 | 3 | 0 | 38 | 37 | 0 | 5 | 9 | 5 | 10 |
+| 16k | +20% varied separators, 52/53 | 33.51 | 100 | 98 | 92 | 44 | 2 | 0 | 36 | 35 | 0 | 3 | 1 | 9 | 15 |
+| 16k | +20% varied separators, mean of two pairs | 33.51 | 100.0 | 96.5 | 92.5 | 42.5 | 2.5 | 0.0 | 36.9 | 36.1 | 0.1 | 4.2 | 4.8 | 7.0 | 12.5 |
+| 16k | +10% varied separators, 42/43 | 31.86 | 90 | 94 | 90 | 35 | 3 | 0 | 37 | 32 | 0 | 4 | 8 | 8 | 13 |
+
+Multi-fact accuracy under FS, % (2 / 4 / 8 facts): 20% varied separators 69 / 48.5 / 31 and 67 / 51 / 28; 10%
+59 / 42 / 25.5; controls 44 / 29 / 12.5 and 49 / 25.5 / 14; 20% first generator 66 / 48 / 26.25 and 67 / 46 / 28;
+10% first generator 66 / 44 / 28.25.
+
+- **RULER.** 20%, two pairs: +4.5 at 8k and +4.1 at 16k over the controls (first pair +4.9 / +3.9, second +4.2 /
+  +4.3). The gain is on the same tasks as in 4.1: MK-1 (+21 / +17 points, i.e. 1.6 / 1.3 of the mean), multi-query
+  and multi-value (together 1.5 / 1.6), the single needles (1.7 / 1.9, of which S-NIAH-1 0.5 / 0.8 where the first
+  control seed is low). QA-1 is lower at 16k (7 against 12) and FWE slightly lower; VT, MK-3 and CWE do not move;
+  MK-2 is 5 at 8k and 2.5 at 16k against 1.5 and 1.0.
+- **Against the first generator.** The two-pair mean is 1.9 higher at 8k (36.4 against 34.5) and 0.9 higher at 16k
+  (33.5 against 32.6). At 8k most of that is MK-1 (52.5 against 35.0) and it is partly a property of the second
+  first-generator run, which is low at 8k (33.32; 4.1). The comparison is between different data in the same seed
+  pairs, and the first-generator rows of the first pair were evaluated through the other decode path (section 2).
+  We read it as "at least as good", not as an improvement.
+- **Multi-fact.** 68.0 / 49.8 / 29.5 % (two-pair mean) against 46.5 / 27.3 / 13.3 % for the controls and 66.5 / 47.0 /
+  27.1 % for the first generator. Not run under the FS-B operator for these arms.
+- **Held-out tasks** (4.8 a): 13-task LongBench mean 12.65 and 12.56 against 12.72 and 12.99, pooled difference
+  -0.25 [-0.59, +0.09]; MFQA, 2WikiMQA, SAMSum and TriviaQA lower, TREC and PassageCount higher, with the caveats
+  given there. SAMSum recovers from 8.95 / 6.25 to 14.05 / 13.24 (controls 15.23 / 16.66); the newline-first count
+  falls from 191 / 248 to 110 / 151 of 300.
+- **10% dose** (one pair): 36.03 / 31.86 on RULER, i.e. the 8k level of 20% and 1.7 below it at 16k. Its S-NIAH-1 is
+  88 / 90, against 99-100 in both 20% runs and 100 in the 10% run of the first generator (4.2); with that task at
+  100 its means would be 37.0 / 32.6. Multi-fact is lower than at 20% (59 / 42 / 25.5), unlike the first generator,
+  where 10% and 20% were equal (66 / 44 / 28.25 against 66 / 48 / 26.25). LongBench 13-task mean 12.98, +0.26
+  [-0.25, +0.79] against its control; newline-first count 89 of 300. One pair; the second is running (section 8),
+  and until it is in we do not say that 10% is enough.
+- **Not run for these arms:** 4k and 32k, the FS-L launcher, multi-fact under the FS-B operator, the
+  without-document LongBench control, the four-task subset through `eval_longbench.py` (its four tasks are part of
+  the 13-task run: subset means 11.56, 11.89 and 11.94 for the three arms, against 12.72 and 12.55 for the
+  controls), 40% dose, the confusable-key and mixed variants on top of the new layout, the end of stage 1, and
+  loss weight 3 (running).
 
 ## 5. What does not work
 
@@ -651,15 +845,78 @@ another machine on a partial copy of the 100BT build in plain sorted shard order
   tasks and a read-history rule does not beat it. Small n; the emulation is ours, not the FS-L kernel.
 - **Aggregation data barely moves counting**: FWE 11 -> 13-20 at 16k, CWE unchanged (4.2).
 - **Not moved by any data tried** (16k, FS-B recipe arms): variable tracking 0-4, MK-2 1-4, MK-3 0-1, CWE 3-6, QA-1
-  7-12, QA-2 7-18; the released FS-B checkpoint has 1 / 1 / 0 / 4 / 12 / 14.
-- **Held-out tasks**: neither synthetic recall nor TLCE improves the LongBench-E mean; synthetic recall is lower
-  on MFQA and RepoBench-P and teaches a newline-first habit, TLCE trades TREC, TriviaQA and RepoBench-P for the
-  summarisation tasks (4.8).
+  5-12, QA-2 7-18; the released FS-B checkpoint has 1 / 1 / 0 / 4 / 12 / 14. A diagnosis of the first four is in 5.1.
+- **Held-out tasks**: neither synthetic recall nor TLCE improves the LongBench-E mean. Synthetic recall is lower on
+  MFQA with both generators; the first generator is also lower on RepoBench-P and teaches a newline-first habit with
+  which SAMSum is not scored faithfully for those arms; the separator-varied generator halves that habit, restores
+  most of SAMSum and RepoBench-P, and is lower on 2WikiMQA and TriviaQA. TLCE trades TREC, TriviaQA and RepoBench-P
+  for the summarisation tasks (4.8).
 
 The soft-gate, learned-temperature and retention experiments used a research harness that patches the long-range
 branch; it is not part of this package. The soft-gate numbers are in `results/ruler_per_task.md` and
 `results/multifact.md` (`zb_sas`, `zb_sas_synthdiv`); the learned-temperature and retention numbers are from our
 notes, not from result files shipped here.
+
+### 5.1 Diagnosis of the tasks that do not move (probes; a direction being tested, not a result)
+
+What follows are teacher-forced probes on frozen weights: 100 examples per cell, one checkpoint (`zb_synthsep`,
+final; `zb_ctrl` where a control number is given), RULER prompts at 4k and 16k. The operator is a re-implementation
+of the full-prefix FS operator as a masked dense softmax (every cell scored with the mean key and the norm prior,
+top-4 cells read), checked against the kernels but not bit-exact; it is not the FS-B launcher. "Correct" means that
+every answer token is the top prediction under teacher forcing, so the percentages are not comparable with the
+RULER tables. The probe code is not part of this package. This is a diagnosis; nothing has been trained on it.
+
+1. **The dense baseline does not do these tasks either.** Paper Table 4, 800M scale, 2k / 4k / 8k / 16k: SWAN-GPT
+   has VT 0.4 / 0.0 / 0.2 / 1.2, MK-2 11 / 1 / 2 / 0, MK-3 5 / 1 / 0 / 0 and CWE 1.4 / 22.1 / 2.7 / 0.6 (FS-B: VT 3.8 /
+   1.4 / 1.0 / 0.6, MK-2 9 / 4 / 1 / 2, MK-3 2 / 1 / 0 / 0, CWE 7.8 / 26.4 / 8.9 / 4.4). So on VT, on MK-2 beyond 2k,
+   on MK-3 and on CWE at 16k the quadratic baseline is near zero as well: there is no dense level to catch up to.
+2. **MK-2 / MK-3: reading more cells does nothing; the right cell does.** Percent of prompts correct:
+
+   | Selection per head | MK-2 4k | MK-2 16k | MK-3 4k | MK-3 16k |
+   |---|---|---|---|---|
+   | native top-4 cells | 8 | 3 | 0 | 1 |
+   | top-16 cells | 8 | not run | 0 | not run |
+   | top-64 cells | 10 | 4 | 0 | 0 |
+   | every readable cell (quadratic, diagnostic only) | 8 | 4 | 1 | 0 |
+   | native top-4 plus the gold cell forced into every head (oracle) | 46 | 55 | 33 | 39 |
+   | control checkpoint, native top-4 | 2 | 2 | 0 | 0 |
+   | control checkpoint, same oracle | 14 | 9 | 22 | 31 |
+
+   At the answer positions the gold cell is already among the top 4 of at least one head in 98% (4k) and 88% (16k)
+   of the MK-2 prompts and in all MK-3 prompts, but on average only 6-39 of the 384 layer-heads select it and it
+   carries more than half of the read mass in 1-2 of them. With the right cell supplied, the
+   same weights answer 46-55% (MK-2) and 33-39% (MK-3). The control checkpoint reaches much less under the same
+   oracle on MK-2 (14 / 9%) and somewhat less on MK-3 (22 / 31%): synthetic recall raised what the model can do
+   with the right cell, and the selection hides it in RULER.
+3. **A few heads find the cell, at the question's key tokens, not where it is needed.** Rank of the gold cell among
+   all readable cells (about 117 at 4k, 490 at 16k), per layer-head. At the answer position no head has it in its top
+   4 in more than 26% of prompts at 4k or 18% at 16k, with the native mean-key score, with a best-token score (the
+   cell scored by its best-matching token instead of its mean key) or with a native shortlist reranked by best token.
+   At the question's key tokens, with the best-token score (norm prior kept), 6 to 12 heads rank it first in at least
+   80% of prompts and the best head in 96-100% (MK-2 and MK-3, 4k and 16k; best key token of the question); the native
+   score at the same positions gives 10-57% for its best head. They are largely the same heads for both tasks and
+   lengths (in layers 7-10 and 13). Forcing the gold cell only at the answer positions gives 33% / 27% (MK-2, 4k /
+   16k) and 29% / 28% (MK-3); only at the key tokens 4% / 1% and 0% / 0%.
+4. **Carrying that selection to the answer positions, on frozen weights, no oracle.** The cell that 8 of these
+   heads (chosen on 8k prompts) rank first at the key tokens is added to every head's selection at the answer
+   positions: MK-2 8% -> 31% at 4k and 3% -> 19% at 16k (16-22% depending on whether following cells are added);
+   MK-3 0% -> 27% at 4k and 1% -> 27% at 16k, when the two cells that follow are carried as well (the needle spans
+   three cells; 0-9% without them). The control checkpoint gets 10% (MK-2) and 15% (MK-3) at 4k. Caveats: the probe
+   is told which positions are the key tokens and which are the answer; when the vote is taken over the whole
+   question instead, the matching configurations give 10% / 8% (MK-2) and 16% / 17% (MK-3), much weaker; carrying
+   more cells lowers the result (MK-2 at 4k: 17% with 4 cells, 15% with 8). A usable mechanism would have to learn
+   when to emit and when to accept a carried cell, and we have not shown that this can be trained.
+5. **VT and CWE fail inside the dense local window as well.** VT is 0% in every configuration, including the
+   oracle, every cell read, and a version with the whole chain inside the 512-token window (0 of 100 teacher-forced,
+   at most 1 of 100 by generation). CWE is 0% at 4k in every configuration; with top-k selection the first answer
+   slot is a word of the one-shot example in 75-94% of prompts; a reduced version inside the window with three
+   words to find is solved by generation in 19-34% of prompts. These two are a matter of capability at this size
+   and training, not of sparse access.
+
+Status: the direction under test is to carry a selection from the positions where a few heads find it to the
+positions that need it, with a token-level score in the originating heads. The frozen-weight tests are continuing
+and no trained arm exists. Reading of the prior art is in progress: shortlist-then-rerank selection, retrieval
+heads and trained selectors are published, and we make no novelty claim for any part of this.
 
 ## 6. Prior art: what is and is not new
 
@@ -676,7 +933,7 @@ From a full-text check of the closest papers (arXiv ids as we recorded them; ple
 - **Not found in print** (confidence about 70%, limited by search coverage): (i) a with / without and dose ablation
   of mixed-in synthetic recall data measured beyond the training length in a sparse-read LM; (ii) its interaction
   with a recall-weighted loss (4.1: the multi-fact gain appears with the far-recall recipe, +3 points without it;
-  4.11: it is nearly as large at weight 3);
+  4.11 b: it is nearly as large at weight 3);
   (iii) TLCE-style weighting inside a hard-top-k sparse-read model, compared against an n-gram mask.
 - These are ablations of published ingredients, not a new method.
 - **Framing consequence.** Adopting synthetic data gives up the paper's "next-token pretraining only" position
@@ -704,7 +961,9 @@ the 40BT file):
 S=experiments/recall_cpt/scripts/cpt_fsb_743m.sh
 export INIT_FROM=$CKPT_BASE DATA=$DATA RUNS=$RUNS
 RUN=zb_ctrl                                                              bash $S   # control = scripts/cpt_freesolo_b_743m.sh
-RUN=zb_synthdiv      SYNTH_P=0.2 SYNTH_MODULE=synth_recall               bash $S
+RUN=zb_synthsep      SYNTH_P=0.2 SYNTH_MODULE=synth_recall_sep           bash $S   # current recipe (4.12)
+RUN=zb_synthsep_p10  SYNTH_P=0.1 SYNTH_MODULE=synth_recall_sep           bash $S
+RUN=zb_synthdiv      SYNTH_P=0.2 SYNTH_MODULE=synth_recall               bash $S   # first generator (4.1)
 RUN=zb_synthdiv_p10  SYNTH_P=0.1 SYNTH_MODULE=synth_recall               bash $S
 RUN=zb_synthdiv_p40  SYNTH_P=0.4 SYNTH_MODULE=synth_recall               bash $S
 RUN=zb_synthconf     SYNTH_P=0.2 SYNTH_MODULE=synth_confusable           bash $S
@@ -713,7 +972,7 @@ RUN=zb_mix3          SYNTH_P=0.3 SYNTH_MODULE=synth_mix3                 bash $S
 RUN=zb_tlce          TLCE_THRESH=1.0                                     bash $S
 RUN=zb_tlce_synthdiv TLCE_THRESH=1.0 SYNTH_P=0.2 SYNTH_MODULE=synth_recall bash $S
 RUN=zb2_ctrl         SEED1=52 SEED2=53                                   bash $S   # second seed pair, same for the other arms
-RUN=zb_ctrl_b3       BETA=3 BETA_SW1=3 BETA_SW2=16                       bash $S   # loss weight 3 (4.11)
+RUN=zb_ctrl_b3k      BETA=3 BETA_SW1=3 BETA_SW2=16                       bash $S   # loss weight 3 (4.11)
 RUN=zb_synthdiv_b3   BETA=3 BETA_SW1=3 BETA_SW2=16 SYNTH_P=0.2 SYNTH_MODULE=synth_recall bash $S
 RUN=zb_tlce_b3       BETA=3 TLCE_THRESH=1.0                              bash $S
 # final checkpoint of an arm: $RUNS/${RUN}_s2/${RUN}_s2_step800; end of stage 1 (4.10): $RUNS/${RUN}_s1/${RUN}_s1_step800
@@ -797,7 +1056,8 @@ The output file must not exist (the evaluator opens it exclusively). For the rel
 subset tasks the two evaluators give identical generated tokens and scores for the released checkpoint.
 `eval_longbench13.py` and `prepare_longbench13.py` are byte-identical to the files that produced the reported
 numbers; they were byte-compiled but not rerun from this directory. `tabulate_longbench13.py` was rerun from here
-on our result files and reproduces the tables.
+on our result files and reproduces the tables and intervals of 4.8 and `results/longbench13.md`, including the
+comparisons that cover fewer than 13 tasks (it prints means only for complete comparisons).
 
 The wrapper was checked against the script that produced the results by running both for 6 steps on one GPU
 (341M, `SYNTH_P=0.5`, `TLCE_THRESH=1.0`, same seed): identical loss and mask statistics at the first logged step,
@@ -810,34 +1070,47 @@ is the reference script's.
 ## 8. Open items and questions
 
 Done since the first version of this document: the second TLCE seed pair under both launchers (4.4); the LongBench
-subset for every arm listed in 4.8 (b); the 13-task LongBench evaluation for eight checkpoints (4.8 a); end-of-stage-1
-checkpoints (4.10); loss weight 3 (4.11); the soft gate (section 5).
+subset for every arm listed in 4.8 (b); the 13-task LongBench evaluation for thirteen checkpoints (4.8 a);
+end-of-stage-1 checkpoints (4.10); loss weight 3, including the control on one corpus for two seed pairs (4.11); the
+soft gate (section 5); the separator-varied recall generator at 20% on two seed pairs and at 10% on one, with
+RULER, multi-fact and the 13-task LongBench (4.12); the without-document control for TLCE's summarisation gain
+(4.8 a); a first diagnosis of the tasks that data does not move (5.1).
 
 Running now (no numbers yet):
 
-- A variant of the recall generator with varied separators before each question (not only a newline), to remove
-  the newline-first habit: at 20% on two seed pairs and at 10% on one, FS-B recipe, 16 GB prefix; RULER, multi-fact
-  and the 13-task LongBench to follow. This tests whether the SAMSum collapse goes away with the template defect
-  and whether the MFQA deficit moves with it.
-- A rerun of the weight-3 control with both stages on the 16 GB prefix, to check the S-NIAH-1 collapse (4.11).
+- The MultiNews cell of the second weight-3 control (`zb2_ctrl_b3k`), the one cell missing from 4.8 (a) and 4.11.
+- 10% separator-varied recall on the second seed pair (52/53).
+- Separator-varied recall at loss weight 3 (far beta 3, switch beta 3 then 16): 20% on both seed pairs and 10% on
+  the first; both stages on the 16 GB prefix. Each with RULER at 8k / 16k, multi-fact and the 13-task LongBench.
+  This is the combination the results above point to (the data of 4.12 with the weight of 4.11); it has not been
+  measured.
+- Frozen-weight tests of carrying a selection from the question's key tokens to the answer positions (5.1), and
+  the reading of the prior art for it. No trained arm.
 
 Open, in the order we would do them:
 
-1. The 13-task LongBench for the arms that only have the subset (10%, 40%, mixes, TLCE + recall, stage-1 and
-   weight-3 checkpoints), and the without-document control for the controls and treatment arms on the nine added
-   tasks (it exists for the released checkpoint only).
-2. A second seed pair for stage 1 vs stage 2 (4.10) and for weight 3 (4.11), on one corpus.
-3. TLCE mask and the n-gram mask together (key OR far; switch term kept), and a small threshold / beta sweep. The
+1. The remaining evaluations of the current recipe (4.12, last bullet): 32k and 4k, the FS-L launcher, multi-fact
+   under the FS-B operator, the without-document LongBench control.
+2. Why TriviaQA and 2WikiMQA are lower with the separator-varied generator, and whether the remaining SAMSum
+   deficit and newline-first answers (110 / 151 of 300) go away with a generator that never puts a newline before
+   a question; also an evaluation with the official first-token rule for SAMSum.
+3. The 13-task LongBench for the arms that only have the subset (first-generator 10% and 40%, mixes, TLCE +
+   recall, stage-1 and the mixed-corpus weight-3 checkpoints), and the without-document control on the tasks where
+   it is missing (it exists for the released checkpoint on all 13, for the controls on six and for TLCE on two).
+4. A look at the TLCE outputs on MultiNews without the document (score 0.003 on both seed pairs; 4.8 a).
+5. A second seed pair for stage 1 vs stage 2 (4.10), on one corpus.
+6. TLCE mask and the n-gram mask together (key OR far; switch term kept), and a small threshold / beta sweep. The
    key fraction of TLCE at 743M should be logged.
-4. Rerun control, +10% recall and TLCE on the real 40BT corpus with the reference topology (8 x 1 x 8), to remove
+7. Rerun control, +10% recall and TLCE on the real 40BT corpus with the reference topology (8 x 1 x 8), to remove
    the two largest deviations in section 2.
-5. A matched comparison against the SWAN-743M checkpoint: same RULER launcher inputs, the reference multi-fact data
+8. A matched comparison against the SWAN-743M checkpoint: same RULER launcher inputs, the reference multi-fact data
    files, and LongBench.
-6. The tasks that data does not fix (variable tracking, MK-2 / MK-3, CWE): one cheap diagnostic is evaluation with
-   more read cells (`cell_topk 16`), to separate "reads too little" from "cannot compose across reads".
-7. Separating the far-recall weighting from schedule length in the multi-fact effect of synthetic data (4.1); the
-   weight-3 arm (61% at two facts against 66% at weight 9 and 55% for plain CPT with the same data) suggests the
-   schedule or `cell_topk 16` matters more than the weight, but it is one run on a different corpus.
+9. The tasks that data does not fix (variable tracking, MK-2 / MK-3, CWE). The cheap diagnostic proposed earlier,
+   evaluation with more read cells, is done and negative for MK-2 / MK-3 (5.1): more cells do not help, the right
+   cell does. What follows from 5.1 is under "running".
+10. Separating the far-recall weighting from schedule length in the multi-fact effect of synthetic data (4.1); the
+    weight-3 arm (61% at two facts against 66% at weight 9 and 55% for plain CPT with the same data) suggests the
+    schedule or `cell_topk 16` matters more than the weight, but it is one run on a different corpus.
 
 Questions:
 
@@ -846,7 +1119,7 @@ Questions:
    `9ae37aba...`? Our 341M rebuild is 3,562 bytes shorter, so something in the build differs.
 2. Multi-fact data: can the files `f1..f16` used for the rebuttal be shared? We could not regenerate them (default
    settings give f2 SHA256 `f290051e...` at length 4096, not `7124bfdc...`).
-3. SWAN checkpoint: can `swan743_32b_s42_final_step61035` be shared, for item 5?
+3. SWAN checkpoint: can `swan743_32b_s42_final_step61035` be shared, for item 8?
 4. FreeSolo-341M at 2k: we get 28.3-28.6 (main, commit `8f59a12`, and the reference stack) against 30.8 in the
    paper, with S-NIAH-2 at 86-88. 4k-16k match. Is there a difference in the 2k inputs or settings we should know?
 5. Is the head_dim 96 decode fix planned for main? On torch 2.11 the 743M FS-B launcher does not run there without
@@ -855,13 +1128,18 @@ Questions:
    end of stage 1 on RULER 8k / 16k or on the LongBench subset, and its S-NIAH-1 drops from 100 to 81 at 16k during
    it (one seed, our corpus prefix and topology; 4.10). If you have the stage-1 checkpoint of the released
    FreeSolo-B-743M, its launcher numbers would settle this.
-7. The 13-task LongBench harness of the paper is not in the repository. How did it handle SAMSum: was a newline /
+7. Was a lower loss weight tried for the released FS-B recipe, in particular beta 3 (with switch beta 3 then 16)
+   instead of 9 (9 then 49)? In our replication the control at weight 3 has the same RULER means as at weight 9 on
+   two seed pairs and a slightly higher LongBench mean (4.11). If weight 9 was chosen on evidence we do not have
+   (other lengths, 1.3B, the 40BT corpus), we would like to know which.
+8. The 13-task LongBench harness of the paper is not in the repository. How did it handle SAMSum: was a newline /
    EOS excluded as the first generated token (as the official `pred.py` does), and was the first-line rule applied
    to trec, triviaqa and samsum? Our extension (`longbench13/`) applies the first-line rule and leaves generation
    unchanged; it gives 13.65 against your 13.27 for the released checkpoint, with GovReport -1.7 and TriviaQA +2.9
    as the largest per-task differences. If the harness can be shared we would rerun with it.
-8. Would synthetic data be acceptable for the paper at all, given the "natural text only" position? On 12 held-out
-   LongBench tasks it has no mean cost and no gain (4.8), with MFQA and RepoBench-P lower and a template defect
-   that we are fixing. If it is not acceptable, TLCE is the natural-text-only alternative, with the caveats of 4.4
-   and 4.8: 16k and FWE gains on two seed pairs, no 8k gain on the second, no gain under FS-L, and on LongBench a
-   gain on summarisation paid for on TREC, TriviaQA and RepoBench-P.
+9. Would synthetic data be acceptable for the paper at all, given the "natural text only" position? With the
+   separator-varied generator it changes the 13-task LongBench mean by -0.25 [-0.59, +0.09], with MFQA, 2WikiMQA,
+   SAMSum and TriviaQA lower (4.8), for +4.5 / +4.1 on RULER at 8k / 16k. If it is not acceptable, the
+   natural-text-only options are the weight change of 4.11 (no RULER gain, slightly better held-out) and TLCE, with
+   the caveats of 4.4 and 4.8: 16k and FWE gains on two seed pairs, no 8k gain on the second, no gain under FS-L,
+   and on LongBench a gain on summarisation paid for on TREC, TriviaQA and RepoBench-P.

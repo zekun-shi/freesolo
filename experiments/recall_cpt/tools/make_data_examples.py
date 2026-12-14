@@ -12,6 +12,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODULES = [("synth_recall", "template-diverse key-value recall"),
+           ("synth_recall_sep", "key-value recall with varied separators before the questions"),
            ("synth_confusable", "recall with confusable keys (half of its chunks are plain synth_recall chunks)"),
            ("synth_aggregation", "aggregation: most-frequent / counting questions"),
            ("synth_chains_tables", "value chains and dense tables"),

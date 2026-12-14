@@ -10,8 +10,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-MODULES = ["synth_recall", "synth_confusable", "synth_aggregation", "synth_chains_tables", "synth_mix_recall_agg",
-           "synth_mix3"]
+MODULES = ["synth_recall", "synth_recall_sep", "synth_confusable", "synth_aggregation", "synth_chains_tables",
+           "synth_mix_recall_agg", "synth_mix3"]
 L = 4097          # the trainer hands over seq_len + 1 tokens
 _TOK = []
 
@@ -84,6 +84,24 @@ def test_inserted_text_is_far_from_the_questions():
             inserted = np.nonzero(~is_fill[:q_start])[0]
             assert len(inserted) > 0, (name, seed)
             assert q_start - 1 - int(inserted[-1]) >= 640, (name, seed, q_start, int(inserted[-1]))
+
+
+def _question_block(mod, seed, tok, filler=31999):
+    a = np.asarray(mod.make_synth(np.full(L, filler, dtype=np.int64), np.random.default_rng(seed), tok))
+    return tok.decode(a[int(np.nonzero(a == filler)[0][-1]) + 1:].tolist())
+
+
+def test_separators_before_questions():
+    # synth_recall: the question block always opens with a newline. synth_recall_sep: it does so in about 3/4 of
+    # the chunks, and questions that continue the current line after " | " or " ... " occur.
+    tok = _tokenizer()
+    old = [_question_block(importlib.import_module("synth_recall"), s, tok) for s in range(60)]
+    new = [_question_block(importlib.import_module("synth_recall_sep"), s, tok) for s in range(60)]
+    assert all(b.startswith("\n") for b in old)
+    assert not any(" | " in b or " ... " in b for b in old)
+    starts = sum(b.startswith("\n") for b in new)
+    assert 30 <= starts <= 55, starts
+    assert any(" | " in b for b in new) and any(" ... " in b for b in new)
 
 
 def test_short_chunk_is_returned_unchanged():

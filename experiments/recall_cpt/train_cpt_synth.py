@@ -11,8 +11,8 @@ SYNTH_P (float in [0, 1], default 0)
     independent of the trainer's own chunk shuffling, so the order of natural chunks is the same with and without
     synthetic data.
 SYNTH_MODULE (default "synth_recall")
-    One of the generator modules in this directory: synth_recall, synth_confusable, synth_aggregation,
-    synth_chains_tables, synth_mix_recall_agg, synth_mix3.
+    One of the generator modules in this directory: synth_recall, synth_recall_sep, synth_confusable,
+    synth_aggregation, synth_chains_tables, synth_mix_recall_agg, synth_mix3.
 SYNTH_TOKENIZER (default "fla-hub/transformer-1.3B-100B")
     Tokenizer used to encode the synthetic text (the corpus tokenizer).
 

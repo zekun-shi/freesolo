@@ -58,6 +58,65 @@ Asked for the version of the ticket at Pellan, the correct reply is 89122027
 Recall the locker number of the archive at Wexford: 69249014
 ```
 
+## `synth_recall_sep`: key-value recall with varied separators before the questions
+
+This section was generated after the others, with the same tool and seeds but from a different natural-text file (the start of a FineWeb-Edu token file), so its haystack text differs from that of the `synth_recall` examples above; the facts, keys and values drawn for the same seed are the same as there. In the question block, compare the separators: some questions continue the current line after ` `, ` | ` or ` ... ` instead of starting a new line.
+
+Example 0 (first insertion at token 125 of 4097):
+
+```text
+[...] facts that you should know :
+1. Makes a A sticker on the side read: the northern ledger of Tessaly, token 6001-0a8a-49c6. potbelly
+During the warming process in stomach, ice [...]
+```
+
+End of the chunk:
+
+```text
+[...] t rule out other mechanisms.
+The molecule ATP has important signaling roles throughout the body, not just in taste cells. The findings of this study could be extended to explain how other kinds of cells release ATP, too, Foskett said.
+While the research is in its early stages, potential applications include developing drugs that interact with the channel to modify taste. For example, it might be possible to create 
+ ... Fill in: the right voucher of Brinmoor's token is f95f-9f07-dc67
+Recall the token of the northern ledger of Tessaly: 6001-0a8a-49c6
+```
+
+Example 1 (first insertion at token 199 of 4097):
+
+```text
+[...] was a need for urban parks, places where everyday working class Anton Vasquez's callsign: 85.74.837. people could get back to nature. City life had become industrialized, and citizens of the lower and middle classes needed a place for recreation [...]
+```
+
+End of the chunk:
+
+```text
+[...] Save and Continue
+Fill up the details like database name, username and password and click on Save and Continue.
+Now it is installing Drupal.
+ 
+
+The callsign that was assigned to Aiko Novak is 53.80.329  Asked for the callsign of Anton Vasquez, the correct reply is 85.74.837
+Samir Ibarra: callsign? 40.89.203  callsign of Mei Ferreira = 45.78.123
+Earlier the text gave the callsign for Jonas Okafor as 50.25.19
+```
+
+Example 2 (first insertion at token 119 of 4097):
+
+```text
+[...] about the maximum number of students at each station. Organize (the console at Brinmoor: callsign = 18733384) the lesson into 3-5 stations, one where you will sit doing direct instruction, another where your partner will sit also doing [...]
+```
+
+End of the chunk:
+
+```text
+[...] , he said, the UK cannot implement anything in Kashmir.
+“When we talk about the resolution, the discussion that would be held in the 
+
+callsign of the drone at Harlow = 51111486
+The order number of the vessel at Kellmere, as stated earlier, is 87703912
+What extension goes with the sensor at Dunroth? It is 33305354 | Fill in: the ticket at Pellan's version is 89122027
+Recall the locker number of the archive at Wexford: 69249014
+```
+
 ## `synth_confusable`: recall with confusable keys (half of its chunks are plain synth_recall chunks)
 
 Example 0 (first insertion at token 1238 of 4097):

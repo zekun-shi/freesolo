@@ -7,12 +7,14 @@
 # Arms reported in ../README.md (all: INIT_FROM = FreeSolo-743M):
 #   control                     : (nothing set)
 #   + 20% synthetic recall      : SYNTH_P=0.2  SYNTH_MODULE=synth_recall          (dose arms: SYNTH_P=0.1 / 0.4)
+#   + recall, varied separators : SYNTH_P=0.2  SYNTH_MODULE=synth_recall_sep      (dose arm: SYNTH_P=0.1)
 #   + confusable keys           : SYNTH_P=0.2  SYNTH_MODULE=synth_confusable
 #   + recall/aggregation mix    : SYNTH_P=0.2  SYNTH_MODULE=synth_mix_recall_agg
 #   + three-way mix             : SYNTH_P=0.3  SYNTH_MODULE=synth_mix3
 #   TLCE                        : TLCE_THRESH=1.0                                 (switch term off in both stages)
 #   TLCE + 20% synthetic recall : TLCE_THRESH=1.0 SYNTH_P=0.2 SYNTH_MODULE=synth_recall
 #   second seed pair            : SEED1=52 SEED2=53
+#   loss weight 3               : BETA=3 BETA_SW1=3 BETA_SW2=16
 #
 # Env: INIT_FROM (required), DATA (required), RUN, RUNS, and every variable of scripts/cpt_freesolo_b_743m.sh; plus
 #   NPROC         number of GPUs (default 8, the reference). Keep NPROC * ACCUM = 64 for 262144 tok/step.

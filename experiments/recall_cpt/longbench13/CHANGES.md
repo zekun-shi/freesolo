@@ -53,7 +53,9 @@ both evaluators: identical generated tokens for every example and identical scor
   Observed: 0/300 for the released FreeSolo-B-743M, both controls and the first TLCE arm; 2/300 for the second TLCE
   arm; but 191/300 and 248/300 for the two +20% synthetic-recall arms and 190/300 for the confusable-key arm (these
   models open with a newline after "Summary: "). SAMSum is therefore NOT scored as the official procedure would for
-  the synthetic-data arms; `tabulate_longbench13.py` also reports a 12-task mean without it.
+  those synthetic-data arms; `tabulate_longbench13.py` also reports a 12-task mean without it. For the arms trained
+  with `synth_recall_sep` the counts are 110/300, 151/300 (20%) and 89/300 (10%), with an empty scored first line
+  in 10, 6 and 2 examples (129, 185 and 132 for the three arms above); 0/300 for the two weight-3 controls.
 - As in the repository's evaluator, the task score is the mean over all examples of the `_e` set (not the official
   per-length-bucket breakdown), and no chat template is used (paper, App. G.1).
 
