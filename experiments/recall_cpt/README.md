@@ -44,16 +44,16 @@ Contents of this directory:
   counts are 110 / 151: the habit is halved, not removed. The evaluations that exist only for the first generator
   (32k: 27.2 -> 30.9; FS-L launcher at 16k: 23.7 -> 29.6; multi-fact under FS-B: 56.5 / 30.0 / 16.8 % -> 69.5 / 52.3
   / 38.4 %; 40% dose; data variants) are reported as before and were not repeated with the new one.
-- **Best balance measured: the same 20% data with loss weight 3 instead of 9** (two seed pairs; 4.13): RULER 35.9 / 32.8, and a
+- **The same 20% data with loss weight 3 instead of 9** (two seed pairs; 4.13): RULER 35.9 / 32.8, and a
   LongBench 13-task mean +0.08 [-0.29, +0.46] against the weight-9 control. Against the weight-3 control it is -0.35
   [-0.75, +0.06], so the recall data probably still costs a little and the lower weight offsets it.
 - Loss weight 3 instead of 9 without synthetic data (control arm, two seed pairs, both stages on one corpus; 4.11): RULER
   unchanged (32.0 / 29.7 against 31.9 / 29.4) and the 13-task LongBench mean higher, 13.27 and 13.30 against 12.72 and 12.99,
   pooled +0.43 [+0.10, +0.76] (without SAMSum +0.34 [-0.01, +0.68]); no task reliably down.
 - Dose: 10% separator-varied recall, now two seed pairs, gives 35.3 / 31.6 and +0.10 [-0.28, +0.47] on LongBench (4.13).
-- Mixed data with confusable keys and dense blocks of facts (`synth_mix_ck`, 4.13) is not better: 36.7 / 34.0 on two pairs that differ
-  a lot (37.7 / 35.7 and 35.7 / 32.3), best multi-fact accuracy (71 / 58 / 35 %), and a reliable LongBench cost, -0.45
-  [-0.86, -0.04].
+- Mixed data with confusable keys and dense blocks of facts (`synth_mix_ck`, 4.13): at weight 9 it is 36.7 / 34.0 on two pairs that differ a
+  lot, with a reliable LongBench cost, -0.45 [-0.86, -0.04]. **At weight 3 it is the best arm measured**: 37.8 / 34.6, multi-fact 70 /
+  54 / 32 %, LongBench -0.00 [-0.39, +0.38] against the weight-9 control.
 - TLCE without any synthetic data (two seed pairs, FS-B launcher; 4.4): 16k 32.8 and 31.5 vs controls 29.6 and 29.2
   (mean +2.8). It is the only change that moves frequent-word extraction (35 and 33 vs 11 and 3 at 16k); outside
   FWE it is within about a point of control. The 8k gain of the first pair is not reproduced by the second; under
@@ -826,7 +826,8 @@ in a single block. It was written as the data for the trained arm of `experiment
 | +10% separator recall, weight 3, 42/43 (`zb_synthsep_p10_b3`) | 35.99 | 33.06 | not collected | 12.90 | 14.25 | 103 |
 | +20% mixed, weight 9, 42/43 (`zc_mixck`) | 37.65 | 35.70 | 74 / 63 / 35.75 | 12.36 | 12.19 | 161 |
 | +20% mixed, weight 9, 52/53 (`zc2_mixck`) | 35.70 | 32.27 | 68 / 53.5 / 33.75 | 12.45 | 12.26 | 202 |
-| +20% mixed, weight 3, 42/43 (`zc_mixck_b3`) | 38.53 | 35.14 | 72 / 53.5 / 31.25 | not complete | | |
+| +20% mixed, weight 3, 42/43 (`zc_mixck_b3`) | 38.53 | 35.14 | 72 / 53.5 / 31.25 | 12.62 | 13.93 | 176 |
+| +20% mixed, weight 3, 52/53 (`zc2_mixck_b3`) | 37.15 | 33.97 | 68 / 55 / 32.25 | 13.08 | 12.85 | 187 |
 
 Two seed pairs pooled:
 
@@ -838,6 +839,7 @@ Two seed pairs pooled:
 | +20% separator recall, weight 3 | 35.88 | 32.76 | +0.08 [-0.29, +0.46] |
 | +10% separator recall, weight 9 | 35.28 | 31.62 | +0.10 [-0.28, +0.47] |
 | +20% mixed, weight 9 | 36.68 | 33.98 | -0.45 [-0.86, -0.04] |
+| +20% mixed, weight 3 | 37.84 | 34.56 | -0.00 [-0.39, +0.38] |
 
 - **Weight 3 with recall** keeps most of the RULER gain (+4.0 / +3.4 over the weight-9 control) and loses a few points of multi-fact
   accuracy. Single tasks still lose against the weight-9 control: 2WikiMQA -1.15 [-2.10, -0.16] and SAMSum -1.48 [-2.83, -0.13], offset
@@ -845,7 +847,10 @@ Two seed pairs pooled:
 - **10%** is one to two points below 20% on RULER.
 - **Mixed data** raises multi-fact accuracy, but its first seed pair does not replicate on RULER (the second is 2.0 / 3.4 lower), MK-2 and MK-3
   stay at 0-6, and the held-out cost is reliable: SAMSum -3.72 [-5.05, -2.34], MFQA -1.91 [-3.58, -0.33], PassageRetrieval -1.38
-  [-2.50, -0.45], 2WikiMQA -1.24 [-2.28, -0.20]. The weight-3 version is one pair, the pair that also ran high at weight 9.
+  [-2.50, -0.45], 2WikiMQA -1.24 [-2.28, -0.20]. 
+- **Mixed data at weight 3** has the highest RULER means of all arms (+6.0 / +5.2 over the weight-9 control) with no change of the
+  held-out mean. Single tasks still move: SAMSum -2.56 [-3.97, -1.06], 2WikiMQA -1.20 [-2.30, -0.11], GovReport -0.64 [-1.24, -0.05],
+  TREC +5.75 [+2.58, +9.00], LCC +1.30 [+0.14, +2.50]. Its pairs differ less than at weight 9 (1.4 / 1.2). MK-2 and MK-3 stay at 0-6.
 - The newline-first habit (4.8) persists in every arm.
 
 ## 5. What does not work
@@ -1113,7 +1118,6 @@ the 13-task LongBench (4.12, 4.13); weight 3 combined with it, and the mixed dat
 
 Running or not collected:
 
-- Mixed data at loss weight 3: LongBench for the first seed pair, and the whole second pair.
 - Multi-fact accuracy of `zb_synthsep_p10_b3`.
 - Everything listed in section 8 of `experiments/carried_selection/README.md`.
 

@@ -14,7 +14,7 @@ SHORT = ["Qasper", "MFQA", "Hotpot", "2Wiki", "GovRep", "MNews", "SAMSum", "TREC
 PAPER = [6.7, 14.8, 6.8, 7.2, 15.6, 13.6, 15.1, 21.3, 19.5, 1.6, 5.7, 20.4, 24.2]
 NAMES = ["relB", "zb_ctrl", "zb2_ctrl", "zb_synthdiv", "zb2_synthdiv", "zb_tlce", "zb2_tlce", "zb_synthconf",
          "zb_synthsep", "zb2_synthsep", "zb_synthsep_p10", "zb_ctrl_b3k", "zb2_ctrl_b3k",
-         "zb2_synthsep_p10", "zb_synthsep_b3", "zb2_synthsep_b3", "zb_synthsep_p10_b3", "zc_mixck", "zc2_mixck"]
+         "zb2_synthsep_p10", "zb_synthsep_b3", "zb2_synthsep_b3", "zb_synthsep_p10_b3", "zc_mixck", "zc2_mixck", "zc_mixck_b3", "zc2_mixck_b3"]
 RES = 5000
 runs, origin = {}, {}
 for di, D in enumerate(DIRS):
@@ -128,6 +128,7 @@ for label, A, B in [("synthdiv (2 seeds) - ctrl (2 seeds)", ["zb_synthdiv", "zb2
                     ("zb_synthsep_p10 - zb_ctrl (1 seed)", ["zb_synthsep_p10"], ["zb_ctrl"]),
                     ("ctrl weight 3 (2 seeds) - ctrl weight 9 (2 seeds)", ["zb_ctrl_b3k", "zb2_ctrl_b3k"], ["zb_ctrl", "zb2_ctrl"]),
                     ("mixck (2 seeds) - ctrl (2 seeds)", ["zc_mixck", "zc2_mixck"], ["zb_ctrl", "zb2_ctrl"]),
+                    ("mixck weight 3 (2 seeds) - ctrl (2 seeds)", ["zc_mixck_b3", "zc2_mixck_b3"], ["zb_ctrl", "zb2_ctrl"]),
                     ("synthsep weight 3 (2 seeds) - ctrl (2 seeds)", ["zb_synthsep_b3", "zb2_synthsep_b3"], ["zb_ctrl", "zb2_ctrl"]),
                     ("synthsep weight 3 (2 seeds) - ctrl weight 3 (2 seeds)", ["zb_synthsep_b3", "zb2_synthsep_b3"], ["zb_ctrl_b3k", "zb2_ctrl_b3k"]),
                     ("synthsep 10% (2 seeds) - ctrl (2 seeds)", ["zb_synthsep_p10", "zb2_synthsep_p10"], ["zb_ctrl", "zb2_ctrl"]),

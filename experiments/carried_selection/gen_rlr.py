@@ -14,6 +14,7 @@ p.add_argument("--probes", default=os.path.dirname(os.path.abspath(__file__)))
 p.add_argument("--opts", default="{}", help="research_lr options (json)")
 p.add_argument("--carry_from", default="")
 p.add_argument("--rule_json", default="", help="origin heads, agreement count and habit share from a stored rule file (read at run time)")
+p.add_argument("--fsb_tau_text", default="", help="selector fsb: uint16 token file; per-head tau = median key-norm ceiling over 8 windows of 4096")
 p.add_argument("--lb_start", type=int, default=0, help="LongBench: skip the first n examples (then take --limit)")
 p.add_argument("--tasks", default="niah_single_1,niah_single_2,niah_single_3,niah_multikey_1,niah_multikey_2,niah_multikey_3,"
                                   "niah_multivalue,niah_multiquery,vt,cwe,fwe,qa_1,qa_2")
@@ -48,6 +49,15 @@ if a.carry_from:
 if a.rule_json:
     r_ = json.load(open(a.rule_json))
     opts.update(origin_heads=r_["origin"].split(","), carry_agree=r_["agree"], carry_habit=r_["habit"])
+if opts.get("selector") == "fsb" and not opts.get("fsb_tau"):
+    import numpy as np
+    mm_ = np.memmap(a.fsb_tau_text, dtype=np.uint16, mode="r"); rg_ = np.random.default_rng(1234); st_ = {}
+    research_lr.install(model, norm_store=st_)
+    with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
+        for j_ in rg_.integers(0, len(mm_) // 4096 - 1, 8):
+            model(torch.from_numpy(np.asarray(mm_[j_ * 4096:(j_ + 1) * 4096], dtype=np.int64)).cuda()[None])
+    opts["fsb_tau"] = [torch.cat(st_[l_], 1).median(1).values.tolist() for l_ in range(len(model.blocks))]
+    print("fsb tau, layer 0:", [round(v, 3) for v in opts["fsb_tau"][0]], flush=True)
 CAPS = {"niah_single_1": 16, "niah_single_2": 16, "niah_single_3": 48, "niah_multikey_1": 16, "niah_multikey_2": 16, "niah_multikey_3": 48,
         "niah_multivalue": 48, "niah_multiquery": 48, "vt": 30, "cwe": 80, "fwe": 30, "qa_1": 32, "qa_2": 32}
 cap = (lambda t: CAPS[t]) if a.capped else _er.max_new_for

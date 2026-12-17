@@ -54,6 +54,8 @@ One row per (checkpoint, operator, length). Scores are those written by `eval_ru
 | zc2_mixck | +20% synth_mix_ck | 52/53 | FS-B | 16384 | 13 | 32.27 | 94 | 93 | 89 | 41 | 3 | 0 | 36.5 | 36 | 0.8 | 2.9 | 5.33 | 8 | 10 |
 | zc_mixck_b3 | +20% synth_mix_ck, loss weight 3 | 42/43 | FS-B | 8192 | 13 | 38.53 | 100 | 99 | 98 | 57 | 6 | 1 | 41 | 39 | 6.4 | 10.2 | 14.33 | 13 | 16 |
 | zc_mixck_b3 | +20% synth_mix_ck, loss weight 3 | 42/43 | FS-B | 16384 | 13 | 35.14 | 100 | 96 | 92 | 50 | 3 | 0 | 37 | 33 | 5.6 | 3.6 | 11.67 | 10 | 15 |
+| zc2_mixck_b3 | +20% synth_mix_ck, loss weight 3 | 52/53 | FS-B | 8192 | 13 | 37.15 | 96 | 100 | 98 | 54 | 4 | 0 | 42.5 | 35.5 | 4.2 | 7.8 | 14 | 10 | 17 |
+| zc2_mixck_b3 | +20% synth_mix_ck, loss weight 3 | 52/53 | FS-B | 16384 | 13 | 33.97 | 96 | 95 | 92 | 45 | 2 | 0 | 37.75 | 33.5 | 2.4 | 3.3 | 10.67 | 11 | 13 |
 | zb_synthconf | +20% synth_confusable | 42/43 | FS-B | 8192 | 13 | 36.75 | 100 | 97 | 96 | 40 | 3 | 0 | 42 | 34.25 | 0.6 | 14.9 | 19 | 13 | 18 |
 | zb_synthconf | +20% synth_confusable | 42/43 | FS-B | 16384 | 13 | 34.13 | 100 | 95 | 90 | 46 | 2 | 1 | 37.5 | 32.75 | 1.4 | 4 | 11 | 7 | 16 |
 | zb_aggmix | +20% synth_mix_recall_agg | 42/43 | FS-B | 8192 | 13 | 35.64 | 100 | 100 | 95 | 40 | 3 | 0 | 40.5 | 37 | 0.6 | 9.9 | 16.33 | 8 | 13 |

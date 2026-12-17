@@ -17,6 +17,11 @@ import torch
 
 DEFAULTS = dict(
     selector="native",     # native | cum2 | lse | maxsim   (content part of the cell score)
+                           # fsb (evaluation): FS-B's selection with exact beams: candidates = top fsb_width cells by the native score,
+                           # joined with the top fsb_width among the cells whose max key norm is >= the head's fsb_tau; the candidates
+                           # are re-ranked by the log-sum-exp token score + the native prior (lse_pos) and the best top-k are read.
+    fsb_width=16, fsb_tau=None,     # fsb_tau: per-layer list of per-head thresholds (median key-norm ceiling on held-out text)
+    norm_store=None,       # dict: collects the per-cell max key norms of every layer (to calibrate fsb_tau)
     prior="native",        # native (lam*a_c*erf, a_c = max |k|) | centred (a_c = max |k - mean k|) | none
     topk=None,             # None -> the layer's cell_topk
     topk_layers=None,      # if set, topk applies only in these layers (the others keep the layer's cell_topk)
@@ -251,6 +256,8 @@ def _long_range(self, Q, K, V, sigma, N):
         a = (Kc - run[:, :, :, None]).norm(dim=-1).amax(-1)
     else:
         a = Kc.norm(dim=-1).amax(-1)                           # (B, H, M)
+    if o["norm_store"] is not None:
+        o["norm_store"].setdefault(getattr(self, "_rlr_idx", -1), []).append(a[0].detach().float().cpu())
     cen = (torch.arange(M, device=dev, dtype=torch.float32) + 0.5) * s
     cell_end = (torch.arange(M, device=dev) + 1) * s
     lam = self.sel_scale.float().view(1, H, 1, 1)
@@ -330,6 +337,16 @@ def _long_range(self, Q, K, V, sigma, N):
             cs = cs.masked_fill(~ok.view(1, 1, q1 - q0, M), -1e9)
             short = torch.zeros_like(cs, dtype=torch.bool).scatter_(-1, cs.topk(min(int(n_short), M), dim=-1).indices, True)
             content = Lc.amax(-1).masked_fill(~short, -1e9)
+        elif sel == "fsb":
+            nat_ = (mean + lam * a[:, :, None, :] * torch.erf((pos.float().view(1, 1, -1, 1) - cen.view(1, 1, 1, M)).abs() / (2.0 * sig))
+                    ).masked_fill(~ok.view(1, 1, q1 - q0, M), -1e9)
+            w_ = min(int(o["fsb_width"]), M)
+            short = torch.zeros_like(nat_, dtype=torch.bool).scatter_(-1, nat_.topk(w_, dim=-1).indices, True)
+            tau_ = torch.as_tensor(o["fsb_tau"][self._rlr_idx], device=dev, dtype=a.dtype).view(1, H, 1, 1)
+            adm_ = (a[:, :, None, :] >= tau_).expand_as(nat_)
+            t2_ = nat_.masked_fill(~adm_, -1e9).topk(w_, dim=-1)
+            short = short | (torch.zeros_like(short).scatter_(-1, t2_.indices, True) & adm_)
+            content = torch.logsumexp(Lc, -1).masked_fill(~short, -1e9)
         else:
             content = content_of(sel)
         if hm_sel is not None:                                 # per-head selector choice
