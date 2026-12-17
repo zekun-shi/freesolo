@@ -13,7 +13,8 @@ TASKS = ["qasper", "multifieldqa_en", "hotpotqa", "2wikimqa", "gov_report", "mul
 SHORT = ["Qasper", "MFQA", "Hotpot", "2Wiki", "GovRep", "MNews", "SAMSum", "TREC", "Trivia", "PCount", "PRetr", "LCC", "Repo"]
 PAPER = [6.7, 14.8, 6.8, 7.2, 15.6, 13.6, 15.1, 21.3, 19.5, 1.6, 5.7, 20.4, 24.2]
 NAMES = ["relB", "zb_ctrl", "zb2_ctrl", "zb_synthdiv", "zb2_synthdiv", "zb_tlce", "zb2_tlce", "zb_synthconf",
-         "zb_synthsep", "zb2_synthsep", "zb_synthsep_p10", "zb_ctrl_b3k", "zb2_ctrl_b3k"]
+         "zb_synthsep", "zb2_synthsep", "zb_synthsep_p10", "zb_ctrl_b3k", "zb2_ctrl_b3k",
+         "zb2_synthsep_p10", "zb_synthsep_b3", "zb2_synthsep_b3", "zb_synthsep_p10_b3", "zc_mixck", "zc2_mixck"]
 RES = 5000
 runs, origin = {}, {}
 for di, D in enumerate(DIRS):
@@ -126,6 +127,12 @@ for label, A, B in [("synthdiv (2 seeds) - ctrl (2 seeds)", ["zb_synthdiv", "zb2
                     ("synthsep (2 seeds) - synthdiv (2 seeds)", ["zb_synthsep", "zb2_synthsep"], ["zb_synthdiv", "zb2_synthdiv"]),
                     ("zb_synthsep_p10 - zb_ctrl (1 seed)", ["zb_synthsep_p10"], ["zb_ctrl"]),
                     ("ctrl weight 3 (2 seeds) - ctrl weight 9 (2 seeds)", ["zb_ctrl_b3k", "zb2_ctrl_b3k"], ["zb_ctrl", "zb2_ctrl"]),
+                    ("mixck (2 seeds) - ctrl (2 seeds)", ["zc_mixck", "zc2_mixck"], ["zb_ctrl", "zb2_ctrl"]),
+                    ("synthsep weight 3 (2 seeds) - ctrl (2 seeds)", ["zb_synthsep_b3", "zb2_synthsep_b3"], ["zb_ctrl", "zb2_ctrl"]),
+                    ("synthsep weight 3 (2 seeds) - ctrl weight 3 (2 seeds)", ["zb_synthsep_b3", "zb2_synthsep_b3"], ["zb_ctrl_b3k", "zb2_ctrl_b3k"]),
+                    ("synthsep 10% (2 seeds) - ctrl (2 seeds)", ["zb_synthsep_p10", "zb2_synthsep_p10"], ["zb_ctrl", "zb2_ctrl"]),
+                    ("zb2_ctrl_b3k - zb2_ctrl (1 seed)", ["zb2_ctrl_b3k"], ["zb2_ctrl"]),
+                    ("seed noise, weight 3: zb2_ctrl_b3k - zb_ctrl_b3k", ["zb2_ctrl_b3k"], ["zb_ctrl_b3k"]),
                     ("zb_ctrl_b3k - zb_ctrl (1 seed)", ["zb_ctrl_b3k"], ["zb_ctrl"]),
                     ("zb_synthconf - zb_ctrl (1 seed)", ["zb_synthconf"], ["zb_ctrl"]),
                     ("zb_synthconf - zb_synthdiv (1 seed)", ["zb_synthconf"], ["zb_synthdiv"]),

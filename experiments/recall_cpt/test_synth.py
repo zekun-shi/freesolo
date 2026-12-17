@@ -10,7 +10,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-MODULES = ["synth_recall", "synth_recall_sep", "synth_confusable", "synth_aggregation", "synth_chains_tables",
+MODULES = ["synth_recall", "synth_recall_sep", "synth_confusable", "synth_aggregation", "synth_chains_tables", "synth_mix_ck",
            "synth_mix_recall_agg", "synth_mix3"]
 L = 4097          # the trainer hands over seq_len + 1 tokens
 _TOK = []

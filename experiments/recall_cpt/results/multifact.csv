@@ -80,6 +80,24 @@ zb_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefi
 zb2_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 52/53",FS,2,100,50,50,50,41
 zb2_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 52/53",FS,4,200,50,25,150,110
 zb2_ctrl_b3k,"FS-B recipe, control, loss weight 3, both stages on the 16 GB prefix, seeds 52/53",FS,8,400,55,13.75,345,223
+zb2_synthsep_p10,"+10% synth_recall_sep, seeds 52/53",FS,2,100,66,66,34,31
+zb2_synthsep_p10,"+10% synth_recall_sep, seeds 52/53",FS,4,200,87,43.5,113,101
+zb2_synthsep_p10,"+10% synth_recall_sep, seeds 52/53",FS,8,400,109,27.25,291,234
+zb_synthsep_b3,"+20% synth_recall_sep, loss weight 3, seeds 42/43",FS,2,100,64,64,36,34
+zb_synthsep_b3,"+20% synth_recall_sep, loss weight 3, seeds 42/43",FS,4,200,89,44.5,111,98
+zb_synthsep_b3,"+20% synth_recall_sep, loss weight 3, seeds 42/43",FS,8,400,111,27.75,289,226
+zb2_synthsep_b3,"+20% synth_recall_sep, loss weight 3, seeds 52/53",FS,2,100,60,60,40,36
+zb2_synthsep_b3,"+20% synth_recall_sep, loss weight 3, seeds 52/53",FS,4,200,83,41.5,117,99
+zb2_synthsep_b3,"+20% synth_recall_sep, loss weight 3, seeds 52/53",FS,8,400,106,26.5,294,231
+zc_mixck,"+20% synth_mix_ck, seeds 42/43",FS,2,100,74,74,26,24
+zc_mixck,"+20% synth_mix_ck, seeds 42/43",FS,4,200,126,63,74,64
+zc_mixck,"+20% synth_mix_ck, seeds 42/43",FS,8,400,143,35.75,257,215
+zc2_mixck,"+20% synth_mix_ck, seeds 52/53",FS,2,100,68,68,32,25
+zc2_mixck,"+20% synth_mix_ck, seeds 52/53",FS,4,200,107,53.5,93,76
+zc2_mixck,"+20% synth_mix_ck, seeds 52/53",FS,8,400,135,33.75,265,205
+zc_mixck_b3,"+20% synth_mix_ck, loss weight 3, seeds 42/43",FS,2,100,72,72,28,26
+zc_mixck_b3,"+20% synth_mix_ck, loss weight 3, seeds 42/43",FS,4,200,107,53.5,93,84
+zc_mixck_b3,"+20% synth_mix_ck, loss weight 3, seeds 42/43",FS,8,400,125,31.25,275,227
 zb_synthdiv_b3,"FS-B recipe +20% synth_recall, loss weight 3",FS,2,100,61,61,39,34
 zb_synthdiv_b3,"FS-B recipe +20% synth_recall, loss weight 3",FS,4,200,86,43,114,91
 zb_synthdiv_b3,"FS-B recipe +20% synth_recall, loss weight 3",FS,8,400,102,25.5,298,244

@@ -1,0 +1,228 @@
+{
+ "origin": "8.11,13.9,9.10,7.15,10.5,8.2,10.9,13.14",
+ "agree": 5,
+ "habit": 0.02,
+ "chosen": {
+  "agree": 5,
+  "habit": 0.02,
+  "text_offered": 0.1512,
+  "synth_needle_reached": 0.375
+ },
+ "ckpt": "zb2_ctrl",
+ "head_rates_top16": [
+  [
+   "8.11",
+   0.403
+  ],
+  [
+   "13.9",
+   0.357
+  ],
+  [
+   "9.10",
+   0.338
+  ],
+  [
+   "7.15",
+   0.334
+  ],
+  [
+   "10.5",
+   0.326
+  ],
+  [
+   "8.2",
+   0.309
+  ],
+  [
+   "10.9",
+   0.273
+  ],
+  [
+   "13.14",
+   0.272
+  ],
+  [
+   "10.15",
+   0.27
+  ],
+  [
+   "13.3",
+   0.177
+  ],
+  [
+   "15.3",
+   0.172
+  ],
+  [
+   "15.5",
+   0.14
+  ],
+  [
+   "8.14",
+   0.11
+  ],
+  [
+   "10.13",
+   0.068
+  ],
+  [
+   "16.0",
+   0.068
+  ],
+  [
+   "7.0",
+   0.054
+  ]
+ ],
+ "grid": [
+  {
+   "agree": 3,
+   "habit": 1.0,
+   "text_offered": 0.9742,
+   "synth_needle_reached": 0.05
+  },
+  {
+   "agree": 3,
+   "habit": 0.1,
+   "text_offered": 0.9058,
+   "synth_needle_reached": 0.325
+  },
+  {
+   "agree": 3,
+   "habit": 0.05,
+   "text_offered": 0.8176,
+   "synth_needle_reached": 0.35
+  },
+  {
+   "agree": 3,
+   "habit": 0.02,
+   "text_offered": 0.6958,
+   "synth_needle_reached": 0.45
+  },
+  {
+   "agree": 4,
+   "habit": 1.0,
+   "text_offered": 0.7542,
+   "synth_needle_reached": 0.15
+  },
+  {
+   "agree": 4,
+   "habit": 0.1,
+   "text_offered": 0.5405,
+   "synth_needle_reached": 0.375
+  },
+  {
+   "agree": 4,
+   "habit": 0.05,
+   "text_offered": 0.4423,
+   "synth_needle_reached": 0.4
+  },
+  {
+   "agree": 4,
+   "habit": 0.02,
+   "text_offered": 0.3573,
+   "synth_needle_reached": 0.475
+  },
+  {
+   "agree": 5,
+   "habit": 1.0,
+   "text_offered": 0.4708,
+   "synth_needle_reached": 0.25
+  },
+  {
+   "agree": 5,
+   "habit": 0.1,
+   "text_offered": 0.2662,
+   "synth_needle_reached": 0.35
+  },
+  {
+   "agree": 5,
+   "habit": 0.05,
+   "text_offered": 0.1982,
+   "synth_needle_reached": 0.35
+  },
+  {
+   "agree": 5,
+   "habit": 0.02,
+   "text_offered": 0.1512,
+   "synth_needle_reached": 0.375
+  },
+  {
+   "agree": 6,
+   "habit": 1.0,
+   "text_offered": 0.2598,
+   "synth_needle_reached": 0.275
+  },
+  {
+   "agree": 6,
+   "habit": 0.1,
+   "text_offered": 0.1311,
+   "synth_needle_reached": 0.275
+  },
+  {
+   "agree": 6,
+   "habit": 0.05,
+   "text_offered": 0.0858,
+   "synth_needle_reached": 0.25
+  },
+  {
+   "agree": 6,
+   "habit": 0.02,
+   "text_offered": 0.0745,
+   "synth_needle_reached": 0.25
+  },
+  {
+   "agree": 7,
+   "habit": 1.0,
+   "text_offered": 0.1281,
+   "synth_needle_reached": 0.175
+  },
+  {
+   "agree": 7,
+   "habit": 0.1,
+   "text_offered": 0.0518,
+   "synth_needle_reached": 0.175
+  },
+  {
+   "agree": 7,
+   "habit": 0.05,
+   "text_offered": 0.0346,
+   "synth_needle_reached": 0.175
+  },
+  {
+   "agree": 7,
+   "habit": 0.02,
+   "text_offered": 0.0287,
+   "synth_needle_reached": 0.175
+  },
+  {
+   "agree": 8,
+   "habit": 1.0,
+   "text_offered": 0.0389,
+   "synth_needle_reached": 0.05
+  },
+  {
+   "agree": 8,
+   "habit": 0.1,
+   "text_offered": 0.022,
+   "synth_needle_reached": 0.05
+  },
+  {
+   "agree": 8,
+   "habit": 0.05,
+   "text_offered": 0.0201,
+   "synth_needle_reached": 0.05
+  },
+  {
+   "agree": 8,
+   "habit": 0.02,
+   "text_offered": 0.0187,
+   "synth_needle_reached": 0.05
+  }
+ ],
+ "synth_prompts": 40,
+ "length": 8192,
+ "max_offered": 0.25,
+ "note": "heads and constants chosen on synthetic confusable-key prompts (synth_data6 wording) and natural text only; no RULER prompt"
+}
