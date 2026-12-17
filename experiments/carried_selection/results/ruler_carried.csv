@@ -1,0 +1,48 @@
+weights,form,length,n_per_task,n_tasks,mean_over_scored_tasks,S-NIAH-1,S-NIAH-2,S-NIAH-3,MK-1,MK-2,MK-3,MQ,MV,VT,CWE,FWE,QA-1,QA-2
+zb_synthsep,native,8192,100,13,35.38,99,96,79,47,3,0,41.25,38,0.2,12.2,14.33,11,19
+zb_synthsep,"rule: one pass, hits within a shortlist of 64, replacing",8192,100,13,40.42,100,97,84,50,22,43,33.25,31.5,0.2,10.5,10,21,23
+zb_synthsep,"rule: one pass, hits over every cell, replacing",8192,100,13,42.41,100,99,85,52,29,58,33.25,31.25,0.4,11.7,9.67,17,25
+zb_synthsep,native,16384,100,13,33.28,99,93,72,47,3,1,46,40,0.2,4.1,3.33,8,16
+zb_synthsep,"rule: one pass, hits within a shortlist of 64, replacing",16384,100,13,38.60,99,95,90,58,18,37,29.5,29.75,0,4.5,11,16,14
+zb_synthsep,"rule: one pass, hits over every cell, replacing",16384,100,13,42.14,99,96,96,58,33,60,29.75,29.5,0,6.2,10.33,14,16
+zb2_synthsep,native,8192,100,13,34.95,99,96,78,48,3,0,43,39.25,0.2,9.2,3.67,13,22
+zb2_synthsep,"rule: one pass, hits within a shortlist of 64, replacing",8192,100,13,38.74,97,96,92,60,20,25,29.75,31.75,0.4,7.4,5.33,17,22
+zb2_synthsep,"rule: one pass, hits over every cell, replacing",8192,100,13,41.59,97,96,92,60,29,50,30.25,31.75,0.4,8,6.33,18,22
+zb2_synthsep,native,16384,100,13,32.36,99,93,73,53,3,0,38.75,37,0,3.3,1.67,8,11
+zb2_synthsep,"rule: one pass, hits within a shortlist of 64, replacing",16384,100,13,35.89,100,94,90,60,17,16,29.25,29,0,2.6,2.67,13,13
+zb2_synthsep,"rule: one pass, hits over every cell, replacing",16384,100,13,39.83,100,94,94,60,29,48,29.75,28.75,0,2.9,2.33,14,15
+zb_ctrl,native,8192,100,13,29.81,91,93,59,34,0,0,26.25,28.75,0.2,12.6,12.67,15,15
+zb_ctrl,"rule: one pass, hits within a shortlist of 64, replacing",8192,100,13,38.19,96,96,92,55,4,33,26,25.5,1,10.6,10.33,25,22
+zb_ctrl,native,16384,50,13,27.68,90,88,48,34,4,0,23.5,25.5,1.2,3,6.67,14,22
+zb_ctrl,"rule: one pass, hits within a shortlist of 64, replacing",16384,50,13,35.88,96,88,84,66,4,28,25,25.5,0.8,3.2,4,20,22
+zb2_ctrl,native,8192,100,13,28.94,99,91,49,35,1,1,26.25,27.5,0.2,9.9,3.33,15,18
+zb2_ctrl,"rule: one pass, hits within a shortlist of 64, replacing",8192,100,13,34.41,100,93,81,56,3,19,25.75,25.75,0,6.2,3.67,16,18
+zb2_ctrl,native,16384,50,13,27.15,100,86,38,36,2,0,25,24,0,2.6,1.33,12,26
+zb2_ctrl,"rule: one pass, hits within a shortlist of 64, replacing",16384,50,13,33.79,100,90,74,64,2,12,26,24.5,0,2.8,4,18,22
+rel743,native,8192,100,13,28.49,95,92,50,31,1,1,22.5,23,0.4,14.1,10.33,13,17
+rel743,"rule: one pass, hits within a shortlist of 64, replacing",8192,100,13,33.47,97,95,75,50,1,11,25.25,22.5,0.2,12.8,11.33,18,16
+rel743,native,16384,50,13,23.02,96,76,32,28,2,0,19,15.5,0,3.4,3.33,10,14
+rel743,"rule: one pass, hits within a shortlist of 64, replacing",16384,50,13,31.07,98,80,76,56,4,4,23.5,21.5,0,3.6,5.33,14,18
+zb_synthsep,"rule: two passes, every cell, replacing",8192,100,13,43.02,100,99,88,55,38,55,31.5,29.75,0,12,12,17,22
+zb_synthsep,"rule: two passes, every cell, adding 3 cells",8192,100,13,40.98,100,99,91,53,22,33,39,33,0,8.8,15,16,23
+zb_synthsep,"rule: two passes, shortlist 64, replacing",8192,100,13,41.74,100,97,89,54,31,43,32.25,30,0,13,15.33,17,21
+zb_synthsep,"rule: block streaming, shortlist 64, replacing",8192,100,13,38.44,100,97,86,51,18,31,34.5,30.25,0.2,11.5,8.33,14,18
+zb_synthsep,"rule: two passes, every cell, replacing",16384,100,13,43.54,97,96,95,59,36,67,29,29,0,6,16,16,20
+zb_synthsep,"rule: two passes, every cell, adding 3 cells",16384,100,13,41.00,99,96,97,53,25,47,37.25,32,0,4.8,11,13,18
+zb_synthsep,"rule: two passes, shortlist 64, replacing",16384,100,13,39.31,99,95,90,59,24,41,28.25,29,0,5.5,10.33,14,16
+zb_synthsep,"rule: block streaming, shortlist 64, replacing",16384,100,13,36.74,99,95,83,61,12,29,29.25,29.5,0,5.2,4.67,13,17
+zb_synthsep,"rule: block streaming, every cell, replacing",16384,100,13,38.37,98,96,88,61,16,40,28.75,29.75,0,6.3,8,12,15
+rel743 (second run),native,8192,100,13,28.54,94,92,50,33,1,1,24,22.25,0.6,14.2,11,13,15
+rel743 (second run),"native, +3 own cells in layers 10-23 (read-budget control)",8192,100,11,32.12,95,93,54,33,1,1,25,24.5,0.8,,,13,13
+rel743 (second run),native,16384,100,6,41.58,95,76,34,27,,0,,17.5,,,,,
+rel743 (second run),"native, +3 own cells in layers 10-23 (read-budget control)",16384,100,3,72.33,96,83,38,,,,,,,,,,
+zc_carry_sl64 (trained),"trained gates, forced closed",8192,100,13,37.12,95,97,78,56,3,2,47.5,46,1.2,8.5,20.33,10,18
+zc_carry_sl64 (trained),"trained gates, as learned",8192,100,13,38.31,95,99,94,51,11,13,38.75,34.5,1,8.1,18.67,16,18
+zc_carry_sl64 (trained),"trained gates, forced open",8192,100,13,41.00,93,97,93,54,32,33,31.25,31,1.4,14.3,14,16,23
+"zc_mixck (same data, no carry in training)",native,8192,100,10,39.04,100,97,78,56,4,1,,,2.4,,24,8,20
+"zc_mixck (same data, no carry in training)","rule (untrained), as carry arm",8192,100,11,45.62,100,96,90,63,34,21,,32.25,2.2,,26.33,16,21
+zc_carry_sl64 (trained),"trained gates, forced closed",16384,100,13,34.25,95,94,77,55,3,0,46.75,39.75,2,2.7,9,8,13
+zc_carry_sl64 (trained),"trained gates, as learned",16384,100,13,36.79,93,96,85,58,12,18,37.5,37.75,1.2,2.5,9.33,10,18
+zc_carry_sl64 (trained),"trained gates, forced open",16384,100,11,41.18,88,96,88,59,28,,29,28.25,1.4,,7.33,14,14
+"zc_mixck (same data, no carry in training)",native,16384,100,9,38.47,100,94,76,,,,,40.5,3.8,2.9,8,7,14
+"zc_mixck (same data, no carry in training)","rule (untrained), as carry arm",16384,100,8,42.65,100,94,89,,,,,29.5,2,,8.67,9,9
