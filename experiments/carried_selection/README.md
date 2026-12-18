@@ -17,13 +17,13 @@ Status: work in progress, shared so that you can see it and object early. Sectio
   (section 3). Offered cells replace native ones, so the number of cells read is unchanged.
 - **It is not just reading more.** Giving every head of the upper layers 3 extra cells of its own choice adds 0.3 points on the
   released weights at 8k and 1.5 on recall-trained weights; the rule, reading no extra cells, adds about 5 (section 4).
-- **It adds to FS-B's selection, on the two tasks measured so far.** With FS-B's own selection rule reproduced in the research operator, released
-  weights at 8k, the same 100 prompts: MK-1 31 -> 47 and S-NIAH-3 72 -> 84 (section 3b). The other tasks are running. Against the
+- **It adds to FS-B's selection.** With FS-B's own selection rule reproduced in the research operator, 13-task mean: released weights 30.9 -> 33.9
+  at 8k and 26.9 -> 32.0 at 16k; recall-trained weights 37.9 -> 41.0 and 34.4 -> 37.7 (section 3b). Against the
   FS-B launcher, a different code path, the 13-task gain of the FS version is +1.8 to +6.4 (section 3).
 - **Held-out check passed for the adding form.** LongBench-E, 10 tasks: replacing cells costs -1.63 [-2.84, -0.45]. Adding the 3
   cells instead was tested on examples and weights fixed in advance: +0.16 [-0.39, +0.75], inside the pass mark we had set
-  (interval above -1.0). The RULER score of the adding form in this one-pass shape is still running, so the RULER tables below
-  are for replacing and the clean LongBench result is for adding.
+  (interval above -1.0). The adding form gains +2.2 to +4.6 on RULER on five sets of weights (section 3), less than
+  replacing.
 - **Training it has not helped yet.** The first trained arm, with a learned accept gate per head, captures part of the gain
   (37.1 -> 38.3 at 8k; 41.0 with its gates forced open), and the untrained rule does as well on weights that never saw the
   mechanism. Three new runs are queued (section 6).
@@ -104,26 +104,55 @@ Per task:
 | **one pass by layers, shortlist 64, replacing** (the tables above) | 40.42 | 38.60 |
 | one pass by blocks of 128, every cell, replacing | lost | 38.37 |
 | one pass by blocks of 128, shortlist 64, replacing | 38.44 | 36.74 |
-| one pass by layers, shortlist 64, adding 3 cells | not finished | not finished |
+| one pass by layers, shortlist 64, adding 3 cells | 39.75 | 36.63 |
+
+**The adding form on five sets of weights** (one pass, shortlist 64; the form whose LongBench check passed, section 5; plain FS, n = 100):
+
+| Weights | 8k native | 8k adding | 16k native | 16k adding |
+|---|---|---|---|---|
+| released FreeSolo-743M | 28.54 | 32.53 (+3.99) | 22.95 | 27.51 (+4.56) |
+| recall 42/43 | 35.74 | 39.75 (+4.01) | 32.89 | 36.63 (+3.74) |
+| recall 52/53 | 34.91 | 37.25 (+2.34) | 32.69 | 35.42 (+2.73) |
+| recall at loss weight 3, 42/43 | 33.94 | 36.62 (+2.68) | 32.23 | 34.46 (+2.23) |
+| control 52/53 | 28.54 | 32.94 (+4.40) | 26.38 | 30.93 (+4.55) |
 
 The block form is worse because the origin heads then read a stream that already contains offered cells. One 8k cell was
 lost to a file-name error of ours and not rerun.
 
-## 3b. On top of FS-B's selection (first numbers)
+## 3b. On top of FS-B's selection
 
 `research_lr.py` has an option `selector="fsb"` that reproduces FS-B's selection with exact beams: the top 16 cells by the native score,
 joined with the top 16 among the cells whose key-norm ceiling is at least the head's threshold (the median over 8 windows of
-text), re-ranked by the log-sum-exp token score plus the prior, top 4 read. It is not the tree search and not the kernels.
+text), re-ranked by the log-sum-exp token score plus the prior, top 4 read. It is not the tree search and not the kernels. Its
+13-task means are within 0.5-1.3 of the FS-B launcher on the same weights.
 
-Released FreeSolo-743M, 8k, the same 100 prompts in both columns:
+13 tasks, n = 100, same prompts in every column of a row; differences are against the research-operator FS-B column:
 
-| Task | FS-B launcher | FS-B selection, research operator | + rule (replacing) | prompts gained / lost | sign test |
+| Weights | Length | FS-B launcher | FS-B selection, research operator | + rule, replacing | + rule, adding 3 cells |
 |---|---|---|---|---|---|
-| MK-1 | 31 | 31 | 47 | 18 / 2 | p = 0.0004 |
-| S-NIAH-3 | 79 | 72 | 84 | 14 / 2 | p = 0.004 |
+| released FreeSolo-743M | 8k | 31.71 | 30.91 | 33.86 (+2.95) | 32.07 (+1.16) |
+| released FreeSolo-743M | 16k | 27.36 | 26.91 | 32.04 (+5.13) | 29.32 (+2.41) |
+| recall 42/43 | 8k | 36.64 | 37.90 | 40.97 (+3.07) | 39.22 (+1.32) |
+| recall 42/43 | 16k | 33.52 | 34.40 | 37.65 (+3.25) | 36.44 (+2.04) |
 
-On S-NIAH-3 our reproduction is 7 below the launcher, so it is not yet validated on that task; the rule's 84 is above both.
-All 13 tasks at 8k and 16k, on these weights and on the recall 42/43 weights, with cells replaced and added, are running.
+On the released weights at 16k, 121 prompts improve and 45 get worse with the rule replacing; adding, 73 and 39.
+
+| Weights, length | | S1 | S2 | S3 | MK1 | MK2 | MK3 | MQ | MV | VT | CWE | FWE | QA1 | QA2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| released, 16k | FS-B selection | 97 | 94 | 60 | 26 | 2 | 0 | 24.5 | 17.5 | 0.2 | 4.3 | 4.33 | 10 | 10 |
+| released, 16k | + rule, replacing | 99 | 96 | 80 | 52 | 2 | 9 | 25.25 | 19.25 | 0 | 4.3 | 4.67 | 12 | 13 |
+| released, 16k | + rule, adding | 94 | 96 | 75 | 35 | 2 | 3 | 26.25 | 19 | 0 | 3.3 | 4.67 | 13 | 10 |
+| recall 42/43, 8k | FS-B selection | 100 | 98 | 94 | 60 | 3 | 0 | 45 | 44 | 1.2 | 12.2 | 4.33 | 14 | 17 |
+| recall 42/43, 8k | + rule, replacing | 100 | 98 | 96 | 55 | 23 | 30 | 36.25 | 33.25 | 0.2 | 10.6 | 10.33 | 22 | 18 |
+| recall 42/43, 8k | + rule, adding | 100 | 98 | 96 | 54 | 13 | 18 | 45.25 | 38.25 | 0.2 | 8.2 | 7 | 15 | 17 |
+
+- On the released weights the gain is S-NIAH-3, MK-1 and MK-3, with nothing lost elsewhere.
+- On the recall-trained weights the rule also moves MK-2, and it costs multi-query and multi-value when it replaces cells; adding
+  costs less there and gains less on the multi-key tasks.
+- A third form, where the offered cells only join the candidates of FS-B's token rerank and the rerank decides, is running. Its
+  first eight tasks at 8k show most of the gain gone (released: S-NIAH-3 77, MK-1 29, against 74 and 28 without the rule): the
+  reading position's own score does not prefer the carried cell, as in the diagnosis.
+- LongBench under this selection (alone, replacing, adding, candidates) is running.
 
 ## 4. Control: is it only more reading?
 
@@ -181,7 +210,7 @@ lies above -1.0.
 
 It passes. Per task, pooled: MFQA +0.88 [+0.04, +1.82] is the only interval that excludes zero; TREC is -0.33 [-4.38, +3.73] and
 SAMSum -0.51 [-1.61, +0.60]. The first two sets reuse example positions on which the form was chosen, on other weights; only the
-third has examples never looked at. The RULER half of this confirmation, the adding form on five checkpoints, is running.
+third has examples never looked at. The RULER half of this confirmation is the adding-form table in section 3.
 
 ## 6. Training the mechanism
 
@@ -247,10 +276,10 @@ agrees at 95-99% of positions. Its generation cache gave the same greedy output 
 
 Missing, in the order we would do it:
 
-1. **The rule on top of FS-B's selection** on all 13 tasks, 8k and 16k, two sets of weights (running; first numbers in 3b). Then in
-   the real FS-B path: its token rerank could supply the hits with almost no new scoring, but its score is `lse_pos`, not our
-   best-token score, and that pairing has not been measured.
-2. RULER for the adding form in one pass on five checkpoints (running).
+1. LongBench under FS-B's selection, and the candidate form on all tasks (running). Then the real FS-B path: its token rerank
+   could supply the hits with almost no new scoring, but its score is `lse_pos`, not our best-token score, and that pairing has
+   not been measured. Kernels and timing after that.
+2. A way to keep the replacing form's RULER gain without its LongBench cost; the learned gate (section 6) is the current attempt.
 3. The read-budget control at 16k on the released weights (8 of 13 tasks done).
 4. The three queued training runs.
 5. Kernel versions and real latency. FS needs one extra rerank call for 8 heads. FS-L also needs somewhere to keep an offered
@@ -265,6 +294,6 @@ hurts. We make no novelty claim.
 
 Questions:
 
-1. If the gains in 3b hold over all 13 tasks, would you want this as an option of FS-B?
+1. Given 3b, would you want this as an option of FS-B, and in which form (replacing or adding)?
 2. Would you accept a fixed list of origin heads per checkpoint in the released model, or must they be learned?
 3. Where in the FS-B decode step would you put a small buffer shared across layers?

@@ -69,6 +69,8 @@ DEFAULTS = dict(
     carry_content=False,   # content-dependent accept gate, per head AND position: gate = clamp(carry_gain * (theta + phi * tanh(D / 4)), 0, 1)
                            # with D = best-token logit of the offered cells minus best-token logit of the head's own native cells
                            # (detached; no extra read). phi = lr_group_carry_slope, init 0: the model is unchanged at the start.
+    carry_candidate=False, # with selector fsb: the offered cells are only ADDED TO THE CANDIDATES of the token rerank, which then decides
+                           # by its own score whether to read them (no forced read, same read count, no new scoring rule)
     carry_from=None,       # evaluation: model.safetensors holding the learned gates (keys ...lr_group_carry_accept / _emit)
     gen_cache=False,       # evaluation only: keep the long-range output (and the hit buffer) of the positions already computed, so a
                            # generation step computes the long range of the NEW positions only (earlier positions cannot change in a
@@ -346,6 +348,12 @@ def _long_range(self, Q, K, V, sigma, N):
             adm_ = (a[:, :, None, :] >= tau_).expand_as(nat_)
             t2_ = nat_.masked_fill(~adm_, -1e9).topk(w_, dim=-1)
             short = short | (torch.zeros_like(short).scatter_(-1, t2_.indices, True) & adm_)
+            if o["carry_candidate"] and car is not None:
+                act_ = car[2][:, q0:q1]
+                for d_ in range(o["carry_nb"] + 1):
+                    cd_ = car[0][:, q0:q1] + d_
+                    add_ = torch.zeros(B, q1 - q0, M, dtype=torch.bool, device=dev).scatter_(-1, cd_.clamp_max(M - 1)[..., None], True)
+                    short = short | ((add_ & (cd_ < M)[..., None] & act_[..., None])[:, None] & ok.view(1, 1, q1 - q0, M))
             content = torch.logsumexp(Lc, -1).masked_fill(~short, -1e9)
         else:
             content = content_of(sel)
@@ -441,6 +449,8 @@ def _long_range(self, Q, K, V, sigma, N):
             if o["stats"] is not None:
                 o["stats"]["carry_active"] = o["stats"].get("carry_active", 0.0) + float(act.sum())
                 o["stats"]["carry_positions"] = o["stats"].get("carry_positions", 0.0) + float(act.numel())
+            if o["carry_candidate"]:
+                g = None
             if g is not None and o["carry_content"]:
                 g = _carry_content_gate(self, o, Lc, okb, top, car[0][:, q0:q1], g)
             elif g is not None:

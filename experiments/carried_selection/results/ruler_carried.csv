@@ -40,8 +40,6 @@ rel743 (second run),native,16384,100,13,22.95,95,76,34,27,1,0,18,17.5,0,3.5,3.33
 rel743 (second run),"native, +3 own cells in layers 10-23 (read-budget control)",16384,100,8,32.75,96,83,38,25,2,,,,0,,,8,10
 zb_synthsep (second run),native,16384,100,13,32.89,99,93,72,46,3,0,44.25,39.25,0.2,4.2,3.67,8,15
 zb_synthsep (second run),"native, +3 own cells in layers 10-23 (read-budget control)",16384,100,13,34.34,99,94,80,49,4,0,44.5,43.75,0.2,4.7,3.33,7,17
-rel743,FS-B selection rule in the research operator,8192,100,2,51.50,,,72,31,,,,,,,,,
-rel743,"FS-B selection rule + carried rule (one pass, shortlist 64, replacing)",8192,100,2,65.50,,,84,47,,,,,,,,,
 zc_carry_sl64 (trained),"trained gates, forced closed",8192,100,13,37.12,95,97,78,56,3,2,47.5,46,1.2,8.5,20.33,10,18
 zc_carry_sl64 (trained),"trained gates, as learned",8192,100,13,38.31,95,99,94,51,11,13,38.75,34.5,1,8.1,18.67,16,18
 zc_carry_sl64 (trained),"trained gates, forced open",8192,100,13,41.00,93,97,93,54,32,33,31.25,31,1.4,14.3,14,16,23
@@ -52,3 +50,25 @@ zc_carry_sl64 (trained),"trained gates, as learned",16384,100,13,36.79,93,96,85,
 zc_carry_sl64 (trained),"trained gates, forced open",16384,100,13,38.07,88,96,88,59,28,35,29,28.25,1.4,6.9,7.33,14,14
 "zc_mixck (same data, no carry in training)",native,16384,100,13,34.75,100,94,76,57,2,0,46.5,40.5,3.8,2.9,8,7,14
 "zc_mixck (same data, no carry in training)","rule (untrained), as carry arm",16384,100,13,36.27,100,94,89,62,17,14,31.75,29.5,2,5.6,8.67,9,9
+zb2_ctrl,"rule: one pass, hits within a shortlist of 64, adding 3 cells",16384,100,13,30.93,100,93,71,47,1,1,27,24.25,0,2.2,0.67,16,19
+zb2_ctrl,"rule: one pass, hits within a shortlist of 64, adding 3 cells",8192,100,13,32.94,100,93,81,45,3,8,27.25,26.75,0,7.6,3.67,15,18
+rel743,"rule: one pass, hits within a shortlist of 64, adding 3 cells",16384,100,13,27.51,98,83,62,42,1,2,21.25,18.5,0,3.2,3.67,12,11
+rel743,"rule: one pass, hits within a shortlist of 64, adding 3 cells",8192,100,13,32.53,97,95,77,44,1,6,24.75,22.25,0.4,14.5,9,15,17
+rel743,FS-B selection rule in the research operator,16384,100,13,26.91,97,94,60,26,2,0,24.5,17.5,0.2,4.3,4.33,10,10
+rel743,FS-B selection rule in the research operator,8192,100,13,30.91,97,97,74,28,1,0,27.75,25.25,0.2,13.6,7,14,17
+rel743,"FS-B selection + rule (one pass, shortlist 64, adding 3 cells)",16384,100,13,29.32,94,96,75,35,2,3,26.25,19,0,3.3,4.67,13,10
+rel743,"FS-B selection + rule (one pass, shortlist 64, adding 3 cells)",8192,100,13,32.07,94,97,81,36,1,6,26.5,25.25,0.2,12.9,7,14,16
+rel743,"FS-B selection + rule (one pass, shortlist 64, replacing)",16384,100,13,32.04,99,96,80,52,2,9,25.25,19.25,0,4.3,4.67,12,13
+rel743,"FS-B selection + rule (one pass, shortlist 64, replacing)",8192,100,13,33.86,99,97,85,44,1,11,26.5,25,0,12.3,8.33,15,16
+zb2_synthsep,"rule: one pass, hits within a shortlist of 64, adding 3 cells",16384,100,13,35.42,100,94,90,57,13,6,36.25,30.25,0,2.9,2,13,16
+zb2_synthsep,"rule: one pass, hits within a shortlist of 64, adding 3 cells",8192,100,13,37.25,99,96,92,53,11,16,35.75,34.25,0,7.2,6,15,19
+zb_synthsep,"rule: one pass, hits within a shortlist of 64, adding 3 cells",16384,100,13,36.63,99,95,88,54,14,19,37,33.25,0,3.9,5,13,15
+zb_synthsep,"rule: one pass, hits within a shortlist of 64, adding 3 cells",8192,100,13,39.75,100,97,88,50,16,28,40.5,35.75,0,8.2,13.33,19,21
+zb_synthsep,FS-B selection rule in the research operator,16384,100,13,34.40,99,97,88,49,2,0,44.75,40.5,0,5,3,9,10
+zb_synthsep,FS-B selection rule in the research operator,8192,100,13,37.90,100,98,94,60,3,0,45,44,1.2,12.2,4.33,14,17
+zb_synthsep,"FS-B selection + rule (one pass, shortlist 64, adding 3 cells)",16384,100,13,36.44,99,97,93,51,10,11,40.75,37.75,0.4,5.2,4.67,12,12
+zb_synthsep,"FS-B selection + rule (one pass, shortlist 64, adding 3 cells)",8192,100,13,39.22,100,98,96,54,13,18,45.25,38.25,0.2,8.2,7,15,17
+zb_synthsep,"FS-B selection + rule (one pass, shortlist 64, replacing)",16384,100,13,37.65,99,97,93,51,20,27,32.75,32.75,0,6.6,6.33,13,11
+zb_synthsep,"FS-B selection + rule (one pass, shortlist 64, replacing)",8192,100,13,40.97,100,98,96,55,23,30,36.25,33.25,0.2,10.6,10.33,22,18
+zb_synthsep_b3,"rule: one pass, hits within a shortlist of 64, adding 3 cells",16384,100,13,34.46,99,95,87,56,10,5,34,29.75,0,3.2,4,11,14
+zb_synthsep_b3,"rule: one pass, hits within a shortlist of 64, adding 3 cells",8192,100,13,36.62,100,96,91,50,6,17,34.5,33.25,0.4,10.6,8.33,12,17
