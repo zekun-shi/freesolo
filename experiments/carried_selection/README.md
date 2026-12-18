@@ -1,7 +1,7 @@
 # Carried selection: handing a long-range hit from the heads that find it to the heads that need it
 
-An experimental change to the FS long-range selection at 743M. It is written as a research operator in PyTorch, not in
-the Triton kernels, so there are no timings and it cannot yet be scored by `scripts/eval_ruler_*.sh`. Background and
+An experimental change to the FS long-range selection at 743M. Most results come from a research operator in PyTorch; section 3c
+has a first implementation in the real FS-B path, scored by `scripts/eval_ruler_fsb.sh` and timed. Background and
 the diagnosis that led here: `experiments/recall_cpt/README.md`, section 5.1.
 
 Status: work in progress, shared so that you can see it and object early. Section 8 lists what is missing.
@@ -17,6 +17,8 @@ Status: work in progress, shared so that you can see it and object early. Sectio
   (section 3). Offered cells replace native ones, so the number of cells read is unchanged.
 - **It is not just reading more.** Giving every head of the upper layers 3 extra cells of its own choice adds 0.3 points on the
   released weights at 8k and 1.5 on recall-trained weights; the rule, reading no extra cells, adds about 5 (section 4).
+- **It works in the real FS-B path** (section 3c): released weights under `scripts/eval_ruler_fsb.sh`, 31.71 -> 33.98 at 8k and 27.36 -> 30.75
+  at 16k, with decode 16-24% slower in a first, unoptimised implementation.
 - **It adds to FS-B's selection.** With FS-B's own selection rule reproduced in the research operator, 13-task mean: released weights 30.9 -> 33.9
   at 8k and 26.9 -> 32.0 at 16k; recall-trained weights 37.9 -> 41.0 and 34.4 -> 37.7 (section 3b). Against the
   FS-B launcher, a different code path, the 13-task gain of the FS version is +1.8 to +6.4 (section 3).
@@ -164,6 +166,60 @@ No mean interval excludes zero. Replacing moves single tasks on the recall weigh
 PassageRetrieval +4.7 and LCC +3.4 (each interval excludes zero); on the released weights its largest change is TREC -4.0, inside noise.
 Adding changes no task reliably on either set of weights.
 
+## 3c. In the real FS-B path, under the repository launcher
+
+`fsb_path/` holds an implementation inside the FS-B inference code: `fsb_carry.py` (a new module for `src/fsattn/`, plain PyTorch, no
+new kernels), `hooks.patch` (48 added lines in `fsb_prefill.py`, `fsb_tree.py`, `decode_graph.py`, `kv_cache.py`, `eval_ruler.py`; against
+`zekun/iclr-rebuttal-20261107` at `1263ffc`) and `test_fsb_carry.py`. Options: `--fsb_carry_rule <rule json> --fsb_carry_mode replace|add`.
+Without them nothing changes.
+
+Released FreeSolo-743M, `scripts/eval_ruler_fsb.sh`, our tau, 13 tasks, n = 100, same prompts; 95% paired bootstrap intervals:
+
+| Length | decode | rule off | replacing | adding |
+|---|---|---|---|---|
+| 8k | eager | 31.71 | 33.98 (+2.27 [+0.96, +3.64]) | 33.02 (+1.31 [+0.06, +2.58]) |
+| 16k | eager | 27.36 | 30.75 (+3.38 [+2.18, +4.58]) | 29.34 (+1.98 [+0.76, +3.20]) |
+| 8k | captured graph (launcher default) | 30.68 | 34.07 | 32.81 |
+| 16k | captured graph (launcher default) | 27.74 | 31.44 | 29.57 |
+
+| | S1 | S2 | S3 | MK1 | MK2 | MK3 | MQ | MV | VT | CWE | FWE | QA1 | QA2 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8k off | 93 | 94 | 79 | 31 | 0 | 0 | 29.0 | 25.2 | 0.4 | 19.2 | 8.3 | 14 | 19 |
+| 8k replacing | 95 | 98 | 85 | 45 | 1 | 9 | 27.2 | 24.8 | 0.0 | 11.4 | 10.3 | 18 | 17 |
+| 8k adding | 91 | 98 | 86 | 40 | 1 | 3 | 26.8 | 24.8 | 0.4 | 15.7 | 9.7 | 17 | 16 |
+| 16k off | 85 | 91 | 78 | 21 | 2 | 0 | 23.8 | 19.8 | 0.2 | 3.7 | 6.3 | 13 | 12 |
+| 16k replacing | 92 | 93 | 80 | 47 | 2 | 3 | 26.2 | 22.2 | 0.0 | 2.9 | 6.3 | 13 | 12 |
+| 16k adding | 84 | 93 | 80 | 39 | 1 | 1 | 25.8 | 20.2 | 0.2 | 2.9 | 7.3 | 12 | 15 |
+
+- The gain is MK-1 (+14 / +26), S-NIAH-3 at 8k and MK-3. The cost is CWE at 8k: 19.2 -> 11.4 replacing, 15.7 adding.
+- With the options off the generated tokens are identical to the unmodified branch on 10 of 10 prompts (graph off and on), and the
+  rule-off scores equal our earlier launcher run on every task.
+- Causality of the prefill: replacing the prompt after position t changes no hidden state before t (12 pairs, 8k and 16k). Decode was
+  not tested this way.
+- Against the research operator of 3b the offered cell is identical at 89-98% of positions, by layer. Fed the same queries and keys in
+  fp32 the two agree at every position, so the difference is the real beam and tau against the emulation, and bf16 scoring.
+
+Speed, one L40S, batch 1, 64 new tokens after a single-needle prompt, warm:
+
+| | 8k off | 8k replacing | 8k adding | 16k off | 16k replacing | 16k adding |
+|---|---|---|---|---|---|---|
+| prefill, tokens/s | 14.8k | 13.5k | 13.5k | 22.5k | 20.0k | 19.5k |
+| decode, captured graph, tokens/s | 142.7 | 120.0 | 108.8 | 141.7 | 118.8 | 107.8 |
+
+That is 9-13% slower prefill and 16-24% slower decode, for an implementation written for correctness. The decode step leaves the fused
+`decode_read_fused` kernel to edit the cell list, which costs nothing measurable by itself (142.8 tokens/s); the time is in the origin
+heads' scoring in PyTorch.
+
+Limits of this implementation: batch size 1; the native shortlist of 64 is computed exactly, which is linear in the number of cells,
+and the prefill uses a matrix product that is quadratic in prompt length up to 32k, so both need a sparse form before 64k-256k;
+only the released weights were run; no LongBench or multi-fact options; `GraphedPrefiller`, the per-layer decode graph and
+`fsb_tree=rebuild` are untested.
+
+Two things we noticed in the branch while doing this: with the captured decode graph the unmodified tree's tokens differ from eager decode on
+3 of 10 prompts (13-task mean 30.68 against 31.71 at 8k, 27.74 against 27.36 at 16k), though a comment in `eval_ruler.py` says replay is
+bit-identical; and the fused decode readout accepts at most 4 cells at head_dim 96, so a 7-cell read falls back to an eager path at about
+12 tokens/s unless it gets its own readout, which is why `fsb_carry.py` contains one.
+
 ## 4. Control: is it only more reading?
 
 "+3 own cells" gives every head of layers 10-23 its top 7 cells by its own score instead of 4, at every position; the rule offers cells
@@ -258,6 +314,7 @@ tokens after a position does not change logits before it, and gate and slope rec
 | `gen_rlr.py` | RULER and LongBench generation through that operator, with the repository's scorer |
 | `train_carried.py` | `train_dist.py` with the operator patched in (`RLR_OPTS`) and synthetic data (`SYNTH_P`, `SYNTH_MODULE`) |
 | `strip_gates.py` | copies a trained checkpoint without the gate parameters, which the repository's loader rejects |
+| `fsb_path/` | the implementation in the FS-B inference path: module, patch against the rebuttal branch, tests (section 3c) |
 | `test_gate.py` | exactness, causality and gradient checks; needs one GPU |
 | `confirm_longbench.py` | the pooled statistic of the LongBench confirmation in section 5 |
 | `rules/` | origin heads and constants per checkpoint, with the calibration grid |
@@ -286,9 +343,9 @@ agrees at 95-99% of positions. Its generation cache gave the same greedy output 
 
 Missing, in the order we would do it:
 
-1. The real FS-B path: its token rerank
-   could supply the hits with almost no new scoring, but its score is `lse_pos`, not our best-token score, and that pairing has
-   not been measured. Kernels and timing after that.
+1. The FS-B path version (3c): batches, a sparse shortlist and prefill for long contexts, the recall-trained weights, LongBench
+   through it, and the origin heads' scoring in a kernel. FS-B's token rerank could supply the hits with almost no new scoring,
+   but its score is `lse_pos`, not our best-token score, and that pairing has not been measured.
 2. A way to keep the replacing form's RULER gain without its LongBench cost; the learned gate (section 6) is the current attempt.
 3. The read-budget control at 16k on the released weights (8 of 13 tasks done).
 4. The three queued training runs.

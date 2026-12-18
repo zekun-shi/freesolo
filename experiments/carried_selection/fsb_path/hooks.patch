@@ -1,0 +1,163 @@
+diff --git a/eval_ruler.py b/eval_ruler.py
+index cc46f38..1478cce 100644
+--- a/eval_ruler.py
++++ b/eval_ruler.py
+@@ -230,7 +230,14 @@ def main():
+                          "the exact re-rank's position / key-norm prior term of the second-beam-only candidates is "
+                          "multiplied by s (0 = they compete on content alone) while the main beam's keep the full "
+                          "lse_pos; 1 = off")
++    ap.add_argument("--fsb_carry_rule", default=None,
++                    help="carried selection (src/fsattn/fsb_carry.py; needs --fsb): rule file with the origin heads "
++                         "(\"origin\": \"layer.head,...\"), \"agree\" and \"habit\"; unset = off")
++    ap.add_argument("--fsb_carry_mode", default="replace", choices=["replace", "add"],
++                    help="carried selection: offered cells replace the lowest-ranked read cells, or are read in addition")
+     a = ap.parse_args()
++    if a.fsb_carry_rule and not a.fsb:
++        ap.error("--fsb_carry_rule needs --fsb")
+     if a.attn_type != "fsattn" and (a.fsb or a.use_rope or a.fs_uniform_sr or
+                                     a.fs_nope_longrange or a.sel_content_only or a.lr_dense_control):
+         ap.error("FS architecture flags require --attn_type fsattn")
+@@ -432,6 +439,13 @@ def main():
+               f"min {_mall[0]:.4f} mean {_mall[1]:.4f} max {_mall[2]:.4f}", flush=True)
+         for _li, (_mn, _me, _mx) in enumerate(_uper):
+             print(f"[fsb-utau] layer {_li:2d}: tau_union min {_mn:.4f} mean {_me:.4f} max {_mx:.4f}  admit_calib {_uafl[_li]:.3f}", flush=True)
++    _carry = None
++    if a.fsb and a.fsb_carry_rule:
++        from src.fsattn import fsb_carry
++        _carry = fsb_carry.install(model, a.fsb_carry_rule, mode=a.fsb_carry_mode)
++        print(f"[fsb-carry] rule {a.fsb_carry_rule} mode {a.fsb_carry_mode}: origin {_carry.origin} agree {_carry.agree:g} "
++              f"habit {_carry.habit} window {_carry.window} +{_carry.nb} cells, shortlist {_carry.shortlist}; "
++              f"offers from layer {_carry.first}", flush=True)
+     if a.fsb:
+         from src.fsattn.fsb_tree import fsb_read_stats_reset, fsb_read_stats
+     print(f"[freesolo] {a.ckpt} tok={TOK_NAME} vocab={tok.vocab_size} eos={eos} lean={lean} "
+@@ -478,6 +492,10 @@ def main():
+                 examples.append(dict(index=ri, prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
+                                      prompt_tokens=P, generated_ids=out[0, P:].tolist(),
+                                      prediction=pred, references=r["outputs"], score=scores[-1]))
++                if _carry is not None:
++                    _cof = _carry.offered_fraction(int(out.shape[1]) - 1)
++                    if _cof:
++                        _rd.setdefault("cof", []).append(sum(_cof.values()) / len(_cof))
+                 if a.fsb:
+                     _rs = fsb_read_stats(model)
+                     _afl, _af = _fsb_admit_frac()
+@@ -524,6 +542,8 @@ def main():
+         _pk = torch.cuda.max_memory_allocated() / 2**30 if torch.cuda.is_available() else 0.0
+         results[task]["peak_alloc_gib"] = round(_pk, 2)
+         _rdmsg = ""
++        if _rd.get("cof"):
++            results[task]["carry_offered_fraction"] = round(sum(_rd["cof"]) / len(_rd["cof"]), 4)
+         if a.fsb and _rd["rows"] > 0:
+             results[task]["read_cells_mean"] = round(_rd["sum"] / _rd["rows"], 4)
+             results[task]["read_cells_max"] = _rd["max"]
+@@ -562,6 +582,9 @@ def main():
+                         "attn_kwargs": attn_kw, "cell_topk": a.cell_topk if a.attn_type == "fsattn" else None,
+                         "lean_prefill": lean if a.attn_type == "fsattn" else None,
+                         "fsb_route_fixed_c": int(a.fsb_route_fixed_c),
++                        **({"fsb_carry": {"rule": a.fsb_carry_rule, "mode": a.fsb_carry_mode, "origin": _carry.origin,
++                                          "agree": _carry.agree, "habit": _carry.habit, "window": _carry.window,
++                                          "nb": _carry.nb, "shortlist": _carry.shortlist}} if _carry is not None else {}),
+                         **({"fsb_router_file": a.fsb_router_file} if a.fsb_router_file else {}),
+                         **({"fsb_union_quota": a.fsb_union_quota} if a.fsb_union_quota > 0 else {}),
+                         **({"fsb_union_prior_scale": a.fsb_union_prior_scale} if a.fsb_union_prior_scale != 1.0 else {})},
+diff --git a/experiments/scaling/decode_graph.py b/experiments/scaling/decode_graph.py
+index 4905047..cb0358c 100644
+--- a/experiments/scaling/decode_graph.py
++++ b/experiments/scaling/decode_graph.py
+@@ -384,6 +384,8 @@ class FSBGraphedDecoder:
+                 if hasattr(a, "_ensure_qkv_cache") and a.W_q.bias is None and a.W_k.bias is None and a.W_v.bias is None:
+                     a._ensure_qkv_cache()
+         self.cache = make_caches(m, lean_prefill=self.lean_prefill, reserve=self.max_new + 8, linear=False)
++        if getattr(m, "_fsb_carry", None) is not None:          # carried selection: positions the decode can reach
++            m._fsb_carry.pcap_hint = P + self.max_new + 8
+         if os.environ.get("FS_KV_INT8", "1") == "1":
+             from src.fsattn.kv_int8 import int8_on
+             if int8_on():
+diff --git a/experiments/scaling/kv_cache.py b/experiments/scaling/kv_cache.py
+index 24b8869..c1708c8 100644
+--- a/experiments/scaling/kv_cache.py
++++ b/experiments/scaling/kv_cache.py
+@@ -499,6 +499,8 @@ def cached_generate(model, prompt_ids, max_new_tokens, device="cuda", *,
+             return fsb_graphed_generate(model, seq, max_new_tokens, device=device, dtype=dt,
+                                         eos_token_id=eos_token_id, lean_prefill=lean_prefill)
+     cache = make_caches(model, lean_prefill=lean_prefill, reserve=max_new_tokens, linear=linear)
++    if getattr(model, "_fsb_carry", None) is not None:          # carried selection: positions the decode can reach
++        model._fsb_carry.pcap_hint = seq.shape[1] + max_new_tokens + 8
+     if os.environ.get("KV_PREALLOC", "1") == "1" and seq.shape[1] > 1:
+         kv_dt = dt if (device.type == "cuda" and dt != torch.float32) else next(model.parameters()).dtype
+         for c in cache:
+diff --git a/src/fsattn/fsb_prefill.py b/src/fsattn/fsb_prefill.py
+index 41478ac..c797cb8 100644
+--- a/src/fsattn/fsb_prefill.py
++++ b/src/fsattn/fsb_prefill.py
+@@ -639,10 +639,15 @@ def fsb_prefill_fast(attn, Q, K, V, Kp, Vp, sigma, N: int, tokK):
+         pend[1].record(torch.cuda.current_stream(fl.device))
+     fused_attn = bool(attn._prune_cfg("fs_fused_attn", "FS_FUSED_ATTN", 0))
+ 
++    _car = getattr(attn, "_fsb_carry", None)                    # carried selection (fsb_carry; None = off)
++    if _car is not None:
++        _car.prefill_layer(attn, Q, Kp, Kbar, ceil_c, sigma, N)
++
+     def readout():
++        sel_r = sel32 if _car is None else _car.prefill_apply(attn, sel32, N)
+         if fused_attn:
+-            return attn._cell_fused_lr(Q, K, V, sel32, s, Bq)
+-        return masked_readout(attn, Q, Kp, Vp, sel32, s, Bq, N)
++            return attn._cell_fused_lr(Q, K, V, sel_r, s, Bq)
++        return masked_readout(attn, Q, Kp, Vp, sel_r, s, Bq, N)
+ 
+     lr0 = readout_handoff(attn) if pend is not None else None
+     y = readout()
+diff --git a/src/fsattn/fsb_tree.py b/src/fsattn/fsb_tree.py
+index 55d9b78..9155a9b 100644
+--- a/src/fsattn/fsb_tree.py
++++ b/src/fsattn/fsb_tree.py
+@@ -2590,6 +2590,10 @@ def fsb_long_range(attn, Q, K, V, sigma, N, kv_padded=None, _stage_check=False):
+             ov["row_sel"] = sel_full[:, :, ov["rows"]].clone()
+         ov["seen"] = sel_full[ov["v"], ov["h"], ov["i"]].clone()
+         sel_full[ov["v"], ov["h"], ov["i"]] = ov["sel"].to(sel_full.dtype)
++    _car = getattr(attn, "_fsb_carry", None)                    # carried selection (fsb_carry; None = off)
++    if _car is not None:
++        _car.prefill_layer(attn, Q, Kp, Kbar, ceil_c, sigma, N)
++        sel_full = _car.prefill_apply(attn, sel_full, N)
+     _fused = bool(attn._prune_cfg("fs_fused_attn", "FS_FUSED_ATTN", 0))
+     if _fused:
+         out = attn._cell_fused_lr(Q, K, V, sel_full.to(torch.int32).contiguous(), s, Bq)
+@@ -2955,6 +2959,8 @@ def _forest_token(attn, q_t, cache, sigma, pos, fc, c_h=None, pos_f=None, sr=Non
+     prov = [] if (hkw or bkw or ukw or uqkw) else None
+     d_eff = beam_delta_eff(attn)
+     sel = None
++    _car = getattr(attn, "_fsb_carry", None)                    # carried selection (fsb_carry; None = off)
++    _off = _car.decode_layer(attn, q_t, cache, sigma, pos) if _car is not None else None
+     if (attn.fsb_policy_mode == "fixed" and tk is not None and tk["key"] == key and rr != "leaf" and q_t.is_cuda
+             and not (hkw or bkw or uqkw or upkw or rr_kw(attn) or margin_kw(attn))):
+         if qr is None:
+@@ -2966,7 +2972,8 @@ def _forest_token(attn, q_t, cache, sigma, pos, fc, c_h=None, pos_f=None, sr=Non
+             else:
+                 q = qr = q_t[:, :, 0, :].float().reshape(T, 1, Dh)
+         rq = q if (getattr(attn, "fsb_read_top", 0) > 0 and getattr(attn, "fsb_rerank_query", "route") == "raw" and qr is not q) else None
+-        if rq is None and not ro and os.environ.get("FSB_DECODE_V2", "1") == "1":
++        if rq is None and not ro and os.environ.get("FSB_DECODE_V2", "1") == "1" and _off is None:
++            # (a layer that reads offered cells needs the cell list between the re-rank and the readout: the chain)
+             # FSB_DECODE_V2: the plain path's beams, re-rank and readout in one kernel (same read cells), else the chain
+             from .fsb_decode_cuda import decode_read_fused
+             got = decode_read_fused(attn, fc, tk, cache, q_t, qr, qpos, lam, sigv, rc, rr, tokK, ukw, sr, pos_t, d_eff)
+@@ -2991,11 +2998,17 @@ def _forest_token(attn, q_t, cache, sigma, pos, fc, c_h=None, pos_f=None, sr=Non
+                                     rq=rq, delta_eff=d_eff, **union_kw(attn), **hkw,
+                                     **rr_kw(attn), **margin_kw(attn), **bkw, **ukw, **uqkw, **upkw,
+                                     **({"prov_out": prov} if prov is not None else {}))
++    if _off is not None:
++        from .fsb_carry import apply_offer
++        sel = apply_offer(sel, _off.view(1, 1, -1), _car.replace)
+     fc._last_sel = sel
+     if prov is not None:
+         fc._last_prov = prov[0]
+     from .fsb_fast_step import decode_readout_fast
+     rout = decode_readout_fast(attn, cache, q_t, sel, pos_t, sr=sr)
++    if rout is None and _off is not None and getattr(cache, "use_int8", False) and q_t.shape[0] == 1:
++        from .fsb_carry import int8_readout                     # a read list the fused int8 readout does not take
++        rout = int8_readout(attn, cache, q_t, sel)
+     return rout if rout is not None else _fsb_decode_readout(attn, q_t, cache, sel, pos_t, full_buffer=True)
+ 
+ 
