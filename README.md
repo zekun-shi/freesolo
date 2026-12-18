@@ -4,6 +4,8 @@
 
 **Subquadratic sparse attention that zero-shot length extrapolates to 256k+ tokens.**
 
+Accepted to **ICLR 2027**.
+
 [Paper](https://arxiv.org/abs/2610.17191) ·
 [Hugging Face](https://huggingface.co/collections/zekun-shi/freesolo-6acf9578abafcae91b20b368) ·
 [License](LICENSE)
@@ -136,10 +138,11 @@ All `FSB_*` / `FSL_*` serving-path switches default to the fastest path that rep
 ## Citation
 
 ```bibtex
-@misc{shi2026freesolo,
+@inproceedings{shi2027freesolo,
   title         = {FreeSolo: Linear-time Sparse Attention with Zero-Shot Length Extrapolation},
   author        = {Zekun Shi and Alastair James Arthur Price},
-  year          = {2026},
+  booktitle     = {The Fifteenth International Conference on Learning Representations},
+  year          = {2027},
   eprint        = {2610.17191},
   archivePrefix = {arXiv}
 }
