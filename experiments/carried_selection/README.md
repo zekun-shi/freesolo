@@ -149,10 +149,20 @@ On the released weights at 16k, 121 prompts improve and 45 get worse with the ru
 - On the released weights the gain is S-NIAH-3, MK-1 and MK-3, with nothing lost elsewhere.
 - On the recall-trained weights the rule also moves MK-2, and it costs multi-query and multi-value when it replaces cells; adding
   costs less there and gains less on the multi-key tasks.
-- A third form, where the offered cells only join the candidates of FS-B's token rerank and the rerank decides, is running. Its
-  first eight tasks at 8k show most of the gain gone (released: S-NIAH-3 77, MK-1 29, against 74 and 28 without the rule): the
-  reading position's own score does not prefer the carried cell, as in the diagnosis.
-- LongBench under this selection (alone, replacing, adding, candidates) is running.
+- A third form, where the offered cells only join the candidates of FS-B's token rerank and the rerank decides, loses most of the gain:
+  13-task mean at 8k 31.39 on the released weights (30.91 without the rule, 33.86 replacing) and 38.81 on the recall weights (37.90, 40.97).
+  The reading position's own score does not prefer the carried cell, as in the diagnosis.
+
+**LongBench-E under this selection** (10 tasks, first 100 examples, paired against the FS-B selection alone, 95% intervals):
+
+| Weights | replacing | adding 3 cells | candidates only |
+|---|---|---|---|
+| released FreeSolo-743M | -0.40 [-1.35, +0.56] | -0.60 [-1.31, +0.10] | -0.18 [-0.47, +0.10] |
+| recall 42/43 | -0.93 [-2.18, +0.29] | -0.00 [-0.84, +0.87] | not run |
+
+No mean interval excludes zero. Replacing moves single tasks on the recall weights: TREC -11.0, MFQA -1.5, and up on
+PassageRetrieval +4.7 and LCC +3.4 (each interval excludes zero); on the released weights its largest change is TREC -4.0, inside noise.
+Adding changes no task reliably on either set of weights.
 
 ## 4. Control: is it only more reading?
 
@@ -276,7 +286,7 @@ agrees at 95-99% of positions. Its generation cache gave the same greedy output 
 
 Missing, in the order we would do it:
 
-1. LongBench under FS-B's selection, and the candidate form on all tasks (running). Then the real FS-B path: its token rerank
+1. The real FS-B path: its token rerank
    could supply the hits with almost no new scoring, but its score is `lse_pos`, not our best-token score, and that pairing has
    not been measured. Kernels and timing after that.
 2. A way to keep the replacing form's RULER gain without its LongBench cost; the learned gate (section 6) is the current attempt.
