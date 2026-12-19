@@ -28,7 +28,7 @@ Status: work in progress, shared so that you can see it and object early. Sectio
   replacing.
 - **Training it has not helped yet.** The first trained arm, with a learned accept gate per head, captures part of the gain
   (37.1 -> 38.3 at 8k; 41.0 with its gates forced open), and the untrained rule does as well on weights that never saw the
-  mechanism. Three new runs are queued (section 6).
+  mechanism. A second design, with a gate that sees the offered cell's score, gave the same outcome (section 6).
 - **It does not fix everything.** Multi-query and multi-value get worse on the recall-trained checkpoints. MK-2 stays at
   1-4 on the released and control weights. Variable tracking and CWE do not move.
 
@@ -298,12 +298,23 @@ trained arm with learned gates is +0.16 [-0.70, +1.03] against those weights (10
 training, the learned gates do nothing on MK-2 / MK-3 (5 / 2 against 3 / 0 closed). Two design faults may contribute: it trained with `--cell_topk 16` and is scored with 4, and the learned
 emission weights drifted until three heads could trigger an offer instead of five. One seed pair.
 
-**Queued, no results:** three arms with both faults fixed (cells added, 4 cells in training, fixed emission weights):
-(a) a gate per head and position that also sees how the offered cell's best token score compares with the head's own best,
-from logits that are computed anyway (`carry_content`); (b) the gate per head only; (c) the same data with no mechanism. If (a)
-does not beat the untrained rule we will drop the learned gate and keep the rule.
+**Second design** (`zd_content`): both faults fixed (cells added, 4 cells per head in training, fixed emission weights), and the gate is per
+head and position, seeing how the offered cell's best token score compares with the head's own best (`carry_content`). Seeds 42/43:
 
-`test_gate.py` passes for (a) on FreeSolo-743M: with closed gates the logits equal the default research operator's exactly, changing
+| | 8k | 16k |
+|---|---|---|
+| trained with the gate, gates forced closed | 38.61 | 34.29 |
+| trained with the gate, gates as learned | 39.36 | 34.78 |
+| trained with the gate, gates forced open | 39.14 | 35.02 |
+| trained on the same data without the mechanism (`zd_ctrl4`), native | 39.00 | 34.50 |
+| those weights with the untrained rule, adding | 40.01 | 34.88 |
+
+Again the learned gate is no better than the untrained rule, and it does not avoid the cost: multi-query 50.5 -> 44.5 and multi-value
+47.0 -> 41.5 at 8k with the learned gates. We have stopped training gates. On these stronger weights the untrained rule itself adds only
++1.0 / +0.4: training at 4 cells raises multi-query and multi-value (50.8 / 48.2 at 8k, against 47.0 / 44.0 when trained at 16), and the
+rule takes most of that back while it adds MK-2, MK-3 and S-NIAH-3.
+
+`test_gate.py` passes for the content gate on FreeSolo-743M: with closed gates the logits equal the default research operator's exactly, changing
 tokens after a position does not change logits before it, and gate and slope receive gradients.
 
 ## 7. Files and how to run
@@ -346,14 +357,15 @@ Missing, in the order we would do it:
 1. The FS-B path version (3c): batches, a sparse shortlist and prefill for long contexts, the recall-trained weights, LongBench
    through it, and the origin heads' scoring in a kernel. FS-B's token rerank could supply the hits with almost no new scoring,
    but its score is `lse_pos`, not our best-token score, and that pairing has not been measured.
-2. A way to keep the replacing form's RULER gain without its LongBench cost; the learned gate (section 6) is the current attempt.
+2. The cost on multi-query and multi-value, which grows as the weights get better at those tasks (section 6). Two learned gates
+   did not solve it.
 3. The read-budget control at 16k on the released weights (8 of 13 tasks done).
-4. The three queued training runs.
 5. Kernel versions and real latency. FS needs one extra rerank call for 8 heads. FS-L also needs somewhere to keep an offered
    cell that the receiving head has already evicted.
 6. 2k, 4k, 32k and longer; 341M and 1.3B.
 
-**Prior art.** 27 papers were checked from extracted text. The nearest ones still need a careful second reading. We did not find this combination, but the parts exist: one selection shared by all heads at one position
+**Prior art.** 27 papers were checked from extracted text; of the nearest, LessIsMore has had a second reading and HySparse, SnapKV and LServe
+still need one. We did not find this combination, but the parts exist: one selection shared by all heads at one position
 (LessIsMore, 2508.07101), selections passed between layers (HySparse, 2602.03560; Kascade, 2512.16391), and a head's own selection
 kept across positions (SnapKV, 2404.14469; LServe, 2502.14866; FlexiCache, 2511.00868; LouisKV, 2510.11292). Coarse Semantic Blocks
 (2611.04313) reports that sharing one selection across 64 neighbouring queries lowers MK-3 from 92.7 to 26, so naive carrying
