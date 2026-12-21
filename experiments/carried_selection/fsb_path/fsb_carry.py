@@ -11,9 +11,11 @@ head's read cells (mode "replace") or are read in addition (mode "add").
 One pass, layer-causal: a layer reads only hits of itself and lower layers, at earlier positions. The hits are computed
 from the layer's queries and keys, which the offers do not change, so within a layer hits come first and offers second.
 
-Plain PyTorch, batch size 1. The prefill computes a layer's hits for the whole prompt at once; the decode step computes
-them for the new position with tensor-only operations on fixed-shape buffers (no host reads), so that a step can be
-captured in a CUDA graph and replayed (every state update is idempotent for a repeated position).
+Plain PyTorch, batch size 1. The prefill computes a layer's hits for the whole prompt at once. The decode step stores
+the origin heads' queries as their layers run and, at the last origin layer, computes all hits of the position in one
+batched pass and the offers of the NEXT position for every level (an offer never uses its own position), with
+tensor-only operations on fixed-shape buffers (no host reads), so that a step can be captured in a CUDA graph and
+replayed (every state update is idempotent for a repeated position).
 
 Not optimised: the native shortlist is taken by scoring every eligible cell's mean key for the origin heads (linear in
 the number of cells, a small constant), and the prefill uses dense (positions x cells) count tables.
@@ -27,23 +29,36 @@ import torch
 NEG = -1e9
 
 
+_RANK = {}
+
+
+def _rank(K: int, device) -> torch.Tensor:
+    key = (K, str(device))
+    if key not in _RANK:
+        _RANK[key] = torch.arange(K, device=device)
+    return _RANK[key]
+
+
+def _compact(x: torch.Tensor) -> torch.Tensor:
+    """Entries >= 0 first, in their order, then -1 (a stable partition without a sort)."""
+    ok = x >= 0
+    n = x.shape[-1]
+    out = torch.full(x.shape[:-1] + (n + 1,), -1, dtype=x.dtype, device=x.device)
+    out.scatter_(-1, torch.where(ok, ok.cumsum(-1) - 1, n), x)
+    return out[..., :n]
+
+
 def apply_offer(sel: torch.Tensor, off: torch.Tensor, replace: bool) -> torch.Tensor:
     """sel (..., K): a head's read cells in rank order (-1 = empty). off (..., n) broadcastable: offered cells (-1 =
     none). replace: the first K - (number offered) cells of sel are kept and the offered cells follow (K slots);
     else the offered cells are appended (K + n slots). A cell is never listed twice; empty slots go last."""
     K = sel.shape[-1]
-    off = off.expand(*sel.shape[:-1], off.shape[-1]).to(sel.dtype)
-    if replace:
-        ncm = (off >= 0).sum(-1, keepdim=True)
-        rank = torch.arange(K, device=sel.device)
-        kept = torch.where(rank < K - ncm, sel, torch.full_like(sel, -1))
-    else:
-        kept = sel
-    dup = ((kept[..., :, None] == off[..., None, :]) & (off[..., None, :] >= 0)).any(-1)
-    allc = torch.cat([kept.masked_fill(dup, -1), off], dim=-1)
-    order = (allc < 0).to(torch.int8).sort(dim=-1, stable=True).indices
-    allc = torch.gather(allc, -1, order)
-    return allc[..., :K].contiguous() if replace else allc.contiguous()
+    if off.dtype != sel.dtype:
+        off = off.to(sel.dtype)
+    kept = torch.where(_rank(K, sel.device) < K - (off >= 0).sum(-1, keepdim=True), sel, -1) if replace else sel
+    dup = (kept[..., :, None] == off[..., None, :]).any(-1)          # (an empty slot "equal" to an empty offer stays -1)
+    allc = _compact(torch.cat([kept.masked_fill(dup, -1), off.expand(*sel.shape[:-1], off.shape[-1])], dim=-1))
+    return allc[..., :K].contiguous() if replace else allc
 
 
 @torch.no_grad()
@@ -74,13 +89,13 @@ def int8_readout(attn, cache, q_t: torch.Tensor, sel: torch.Tensor):
 
 class CarryState:
     def __init__(self, origin, agree, habit, mode="replace", window=64, nb=2, min_w=0.5, shortlist=64, slack=4096,
-                 qchunk=256, dense_max=32768):
+                 qchunk=256, dense_max=32768, tok_kernel=False):
         assert mode in ("replace", "add"), mode
         self.origin = {}
         for x in origin:
             l, h = (int(v) for v in x.split("."))
             self.origin.setdefault(l, []).append(h)
-        self.levels = sorted(self.origin)
+        self.levels = sorted(self.origin)             # origin layers, ascending; the heads are kept in this order
         self.agree, self.habit = float(agree), (None if habit is None else float(habit))
         self.replace = mode == "replace"
         self.mode = mode
@@ -90,13 +105,23 @@ class CarryState:
         # product over every key and then restricted to the shortlist (same hits; faster than gathering the shortlist's
         # keys per query at these lengths, but quadratic in the prompt length); longer prompts gather. 0 = always gather
         self.dense_max = int(dense_max)
+        # decode only: best-token scores of the shortlist from FS-B's own re-rank kernel in its "max" mode
+        # (fsb_fast_step.rerank_scores_fast) instead of torch gather + product; not bit-identical (summation order)
+        self.tok_kernel = bool(tok_kernel)
         cum, self.first = 0, None
+        self.cols, c0 = {}, 0
         for l in self.levels:
+            self.cols[l] = slice(c0, c0 + len(self.origin[l]))
+            c0 += len(self.origin[l])
             cum += len(self.origin[l])
             if self.first is None and cum >= self.agree:
                 self.first = l                       # the first layer where `agree` heads can have spoken
+        self.nh = c0
+        self.rd = [l for l in self.levels if self.first is not None and l >= self.first]    # offering levels
         self.pcap_hint = 0                           # positions the decode will reach (set by the generation drivers)
-        self.lay = {}                                # per origin layer: hits and offers of the current sequence
+        self.T = None                                # tables of the current sequence
+        self.lay = {}                                # per origin layer: views of the tables (hits, offers)
+        self.caches, self.attns = {}, {}
         self.enabled = True
         self.debug = None                            # optional callable(layer, dict) for tests
 
@@ -112,26 +137,60 @@ class CarryState:
     def _low(self, li: int):
         return [l for l in self.levels if l < li]
 
-    def _grow(self, st: dict, pcap: int):
-        # eager decode past the reserved positions: larger buffers (never under a captured step)
-        for k in ("ids", "keep", "cid", "off"):
-            if k in st:
-                old = st[k]
-                new = torch.full((pcap,) + tuple(old.shape[1:]), -1 if old.dtype != torch.bool else 0, dtype=old.dtype,
-                                 device=old.device)
-                new[:old.shape[0]] = old
-                st[k] = new
-        if st["rawcnt"].shape[0] < pcap // st["s"] + 2:
-            new = torch.zeros(pcap // st["s"] + 2, dtype=torch.float32, device=st["rawcnt"].device)
-            new[:st["rawcnt"].shape[0]] = st["rawcnt"]
-            st["rawcnt"] = new
-        st["pcap"] = pcap
+    def _alloc(self, dev, pcap: int, s: int, N: int):
+        nh, nL, nr = self.nh, len(self.levels), len(self.rd)
+        lay_of = torch.tensor([l for l in self.levels for _ in self.origin[l]], device=dev)
+        T = {"s": s, "pcap": pcap,
+             "ids": torch.full((pcap, nh), -1, dtype=torch.long, device=dev),
+             "keep": torch.zeros((pcap, nh), dtype=torch.bool, device=dev),
+             "cid": torch.full((pcap, max(nr, 1), nh), -1, dtype=torch.long, device=dev),
+             "off": torch.full((pcap + 1, max(nr, 1), self.nb + 1), -1, dtype=torch.long, device=dev),
+             "rawcnt": torch.zeros((nL, pcap // s + 2), dtype=torch.float32, device=dev),
+             "rawtot": torch.zeros((nL,), dtype=torch.float32, device=dev),
+             "done": torch.full((), N, dtype=torch.long, device=dev),
+             "qbuf": None, "lam": torch.zeros((nh, 1), device=dev), "sig": torch.ones((nh, 1), device=dev),
+             "lrank": torch.tensor([i for i, l in enumerate(self.levels) for _ in self.origin[l]], device=dev),
+             "memL": lay_of[None, :] <= torch.tensor(self.levels, device=dev)[:, None],            # (nL, nh)
+             "memR": lay_of[None, :] <= torch.tensor(self.rd or [-1], device=dev)[:, None],        # (nr, nh)
+             "hs": {l: torch.tensor(self.origin[l], device=dev) for l in self.levels}}
+        self.T = T
+        self.lay = {}
+        self.caches, self.attns = {}, {}
+        return T
+
+    def _views(self, l: int):
+        T = self.T
+        v = {"hs": T["hs"][l], "ids": T["ids"][:, self.cols[l]], "keep": T["keep"][:, self.cols[l]]}
+        if l in self.rd:
+            k = self.rd.index(l)
+            v["off"] = T["off"][:, k]
+            v["cid"] = T["cid"][:, k]
+        self.lay[l] = v
+
+    def _grow(self, pcap: int):
+        # eager decode past the reserved positions: larger tables (never under a captured step)
+        T = self.T
+        for k, extra in (("ids", 0), ("keep", 0), ("cid", 0), ("off", 1)):
+            old = T[k]
+            new = torch.full((pcap + extra,) + tuple(old.shape[1:]), -1 if old.dtype != torch.bool else 0,
+                             dtype=old.dtype, device=old.device)
+            new[:old.shape[0]] = old
+            T[k] = new
+        mc = pcap // T["s"] + 2
+        if T["rawcnt"].shape[1] < mc:
+            new = torch.zeros((T["rawcnt"].shape[0], mc), dtype=torch.float32, device=T["rawcnt"].device)
+            new[:, :T["rawcnt"].shape[1]] = T["rawcnt"]
+            T["rawcnt"] = new
+        T["pcap"] = pcap
+        for l in list(self.lay):
+            self._views(l)
 
     # ---- prefill -------------------------------------------------------------------------------------------------
     @torch.no_grad()
     def prefill_layer(self, attn, Q, Kp, Kbar, ceil_c, sigma, N: int):
         """Hits of this layer's origin heads at every prompt position and, from the first offering layer, the offers
-        of this level. Q (1, H, N, D); Kp (1, H, >= M*s, D) token keys; Kbar (1, H, >= M, D), ceil_c (1, H, >= M)."""
+        of this level (for the prompt positions and for the first position after the prompt).
+        Q (1, H, N, D); Kp (1, H, >= M*s, D) token keys; Kbar (1, H, >= M, D), ceil_c (1, H, >= M)."""
         li = attn._fsb_carry_idx
         if not self.enabled or li not in self.origin:
             return
@@ -139,28 +198,27 @@ class CarryState:
         dev = Q.device
         s = attn.cell_stride
         Bq = min(attn._cell_block, N)
-        hs = torch.tensor(self.origin[li], device=dev)
+        if li == self.levels[0] or self.T is None:
+            pcap = max(int(self.pcap_hint), N + self.slack)
+            self._alloc(dev, pcap, s, N)
+        T = self.T
+        cs = self.cols[li]
+        hs = T["hs"][li]
         n = hs.numel()
         M = N // s                                   # complete cells
-        pcap = max(int(self.pcap_hint), N + self.slack)
-        mcap = pcap // s + 2
-        st = {"s": s, "pcap": pcap, "hs": hs,
-              "ids": torch.full((pcap, n), -1, dtype=torch.long, device=dev),
-              "keep": torch.zeros((pcap, n), dtype=torch.bool, device=dev),
-              "rawcnt": torch.zeros(mcap, dtype=torch.float32, device=dev),
-              "rawtot": torch.zeros((), dtype=torch.float32, device=dev),
-              "done": torch.full((), N, dtype=torch.long, device=dev)}
-        self.lay[li] = st
+        lr = self.levels.index(li)
         low = self._low(li)
         idx = torch.arange(N, device=dev)
         mvis_all = (idx // Bq * Bq) // s
         with torch.autocast(device_type=dev.type, enabled=False):
+            T["lam"][cs] = attn.sel_scale.float().index_select(0, hs).view(n, 1)
+            T["sig"][cs] = sigma.float().index_select(0, hs).view(n, 1)
             if M >= 2:
                 Kb = Kbar[0].index_select(0, hs)[:, :M].float()
                 A = ceil_c[0].index_select(0, hs)[:, :M].float()
                 Ko = Kp[0].index_select(0, hs)[:, :M * s].float()
-                lam = attn.sel_scale.float().index_select(0, hs).view(n, 1, 1)
-                sig = sigma.float().index_select(0, hs).view(n, 1, 1)
+                lam = T["lam"][cs].view(n, 1, 1)
+                sig = T["sig"][cs].view(n, 1, 1)
                 cen = (torch.arange(M, device=dev, dtype=torch.float32) + 0.5) * s
                 carange = torch.arange(M, device=dev)
                 S = min(self.shortlist, M)
@@ -193,13 +251,14 @@ class CarryState:
                     scr = (lg + torch.gather(pri, 2, sh)).masked_fill(~shok, NEG)
                     hit = torch.gather(sh, 2, scr.argmax(-1, keepdim=True))[..., 0]
                     hit = torch.where((mv >= 2)[None, :], hit, torch.full_like(hit, -1))
-                    st["ids"][q0:q1] = hit.transpose(0, 1)
+                    T["ids"][q0:q1, cs] = hit.transpose(0, 1)
             Md = max(M, 1)
-            ids_all = torch.cat([self.lay[l2]["ids"][:N] for l2 in low] + [st["ids"][:N]], dim=1)
+            c1 = cs.stop                                # the heads of this layer and of the layers below
+            ids_all = T["ids"][:N, :c1]
             raw = torch.zeros(N, Md, device=dev).scatter_add_(1, ids_all.clamp(min=0), (ids_all >= 0).float())
             cr = raw.cumsum(0)
             del raw
-            own = st["ids"][:N]
+            own = T["ids"][:N, cs]
             if self.habit is not None:
                 before = torch.cat([cr.new_zeros(1, Md), cr[:-1]], dim=0)
                 tb = before.sum(-1, keepdim=True)
@@ -208,33 +267,34 @@ class CarryState:
                 del before
             else:
                 keep = own >= 0
-            st["keep"][:N] = keep
-            st["rawcnt"][:Md] = cr[-1]
-            st["rawtot"].copy_(cr[-1].sum())
+            T["keep"][:N, cs] = keep
+            T["rawcnt"][lr, :Md] = cr[-1]
+            T["rawtot"][lr] = cr[-1].sum()
             del cr
-            if self.first is not None and li >= self.first:
-                nL = ids_all.shape[1]
-                keep_all = torch.cat([self.lay[l2]["keep"][:N] for l2 in low] + [keep], dim=1)
+            self._views(li)
+            if li in self.rd:
+                k = self.rd.index(li)
+                keep_all = T["keep"][:N, :c1]
                 eq = (ids_all[:, :, None] == ids_all[:, None, :]) & keep_all[:, None, :]
                 counted = keep_all & (eq.sum(-1) >= self.agree)
                 cid = torch.where(counted, ids_all, torch.full_like(ids_all, -1))
-                st["cid"] = torch.full((pcap, nL), -1, dtype=torch.long, device=dev)
-                st["cid"][:N] = cid
+                T["cid"][:N, k, :c1] = cid
                 tot = torch.zeros(N, Md, device=dev).scatter_add_(1, cid.clamp(min=0), counted.float())
                 C = torch.cat([tot.new_zeros(1, Md), tot.cumsum(0)], dim=0)
                 del tot
-                win = C[idx] - C[(idx - self.window).clamp_min(0)]
+                idx1 = torch.arange(N + 1, device=dev)                             # position N: the first decode position
+                win = C[idx1] - C[(idx1 - self.window).clamp_min(0)]
                 del C
                 r, cell = win.max(-1)
                 del win
                 act = r > self.min_w
                 oc = cell[:, None] + torch.arange(self.nb + 1, device=dev)
-                off = torch.where(act[:, None] & (oc < mvis_all[:, None]), oc, torch.full_like(oc, -1))
-                st["off"] = torch.full((pcap, self.nb + 1), -1, dtype=torch.long, device=dev)
-                st["off"][:N] = off
-                st["r"] = r if self.debug is not None else None
+                mv1 = torch.cat([mvis_all, mvis_all.new_tensor([(N // attn._cell_block * attn._cell_block) // s])])
+                off = torch.where(act[:, None] & (oc < mv1[:, None]), oc, torch.full_like(oc, -1))
+                T["off"][:N + 1, k] = off
         if self.debug is not None:
-            self.debug(li, {"phase": "prefill", "Q": Q, "Kp": Kp, "N": N, "state": st, "attn": attn, "sigma": sigma})
+            self.debug(li, {"phase": "prefill", "Q": Q, "Kp": Kp, "N": N, "state": self.lay[li], "attn": attn, "sigma": sigma,
+                            "Kbar": Kbar, "ceil": ceil_c})
 
     @torch.no_grad()
     def prefill_apply(self, attn, sel: torch.Tensor, N: int) -> torch.Tensor:
@@ -259,99 +319,121 @@ class CarryState:
 
     @torch.no_grad()
     def decode_layer(self, attn, q_t, cache, sigma, pos):
-        """One decode position. Origin layers store their hits; offering layers return this position's offered cells
+        """One decode position. Origin layers store their heads' queries; the last origin layer then computes the
+        position's hits and the next position's offers. Offering layers return this position's offered cells
         ((1, nb + 1) int64, -1 = none), else None."""
         li = attn._fsb_carry_idx
         L = self.level_of(li)
-        if not self.enabled or (li not in self.origin and L is None):
+        is_origin = li in self.origin
+        T = self.T
+        if not self.enabled or T is None or (not is_origin and L is None):
             return None
         dev = q_t.device
         if torch.is_tensor(pos):
             p = pos.long().reshape(())
         else:
             p = torch.full((), int(pos), dtype=torch.long, device=dev)
-            for l2 in self.levels:
-                if l2 in self.lay and int(pos) >= self.lay[l2]["pcap"] and l2 <= li:
-                    self._grow(self.lay[l2], int(pos) + self.slack)
+            if int(pos) + 1 >= T["pcap"]:
+                self._grow(int(pos) + 1 + self.slack)
+                T = self.T
         pv = p.view(1)
-        if li in self.origin:
-            self._decode_hits(attn, q_t, cache, sigma, p, pv, li)
+        if is_origin:
+            self.caches[li], self.attns[li] = cache, attn
+            if T["qbuf"] is None:
+                T["qbuf"] = torch.zeros((self.nh, q_t.shape[-1]), dtype=torch.float32, device=dev)
+            T["qbuf"][self.cols[li]] = q_t[0, :, 0].index_select(0, T["hs"][li]).float()
+            if li == self.levels[-1] and len(self.caches) == len(self.levels):
+                self._decode_batch(p, pv)
         if L is None:
             return None
         return self.lay[L]["off"].index_select(0, pv)
 
-    def _decode_hits(self, attn, q_t, cache, sigma, p, pv, li):
-        st = self.lay[li]
-        dev = q_t.device
-        hs = st["hs"]
-        n = hs.numel()
-        s = attn.cell_stride
-        Bq = attn._cell_block
-        low = self._low(li)
+    def _decode_batch(self, p, pv):
+        T = self.T
+        dev = p.device
+        nh = self.nh
+        at0 = self.attns[self.levels[0]]
+        s = at0.cell_stride
+        Bq = at0._cell_block
+        sc = float(at0.scale)
         with torch.autocast(device_type=dev.type, enabled=False):
             mvis = (p // Bq * Bq) // s
-            kb_src = cache._kbar_buf if getattr(cache, "_kbar_buf", None) is not None else cache._kbar
-            ce_src = cache._ceil_buf if getattr(cache, "_ceil_buf", None) is not None else cache._ceil
-            Kb = kb_src[0].index_select(0, hs).float()
-            A = ce_src[0].index_select(0, hs).float()
+            kb_l, ce_l = [], []
+            for l in self.levels:
+                c = self.caches[l]
+                kb_src = c._kbar_buf if getattr(c, "_kbar_buf", None) is not None else c._kbar
+                ce_src = c._ceil_buf if getattr(c, "_ceil_buf", None) is not None else c._ceil
+                kb_l.append(kb_src[0].index_select(0, T["hs"][l]))
+                ce_l.append(ce_src[0].index_select(0, T["hs"][l]))
+            Kb = torch.cat(kb_l, 0).float()
+            A = torch.cat(ce_l, 0).float()
             Mk = Kb.shape[1]
             carange = torch.arange(Mk, device=dev)
-            ok = carange < mvis
-            q = q_t[0, :, 0].index_select(0, hs).float()
-            lam = attn.sel_scale.float().index_select(0, hs).view(n, 1)
-            sig = sigma.float().index_select(0, hs).view(n, 1)
+            q = T["qbuf"]
             cen = (carange.float() + 0.5) * s
-            sc = float(attn.scale)
-            pri = lam * A * torch.erf((p.float() - cen).abs().view(1, Mk) / (2.0 * sig))
-            nat = (torch.einsum("hd,hmd->hm", q, Kb) * sc + pri).masked_fill(~ok[None], NEG)
+            pri = T["lam"] * A * torch.erf((p.float() - cen).abs().view(1, Mk) / (2.0 * T["sig"]))
+            nat = (torch.einsum("hd,hmd->hm", q, Kb) * sc + pri).masked_fill(~(carange < mvis)[None], NEG)
             S = min(self.shortlist, Mk)
             sh = nat.topk(S, dim=-1).indices.sort(dim=-1).values
             shok = sh < mvis
-            rows = (sh[..., None] * s + torch.arange(s, device=dev)).view(n, S * s)
-            keys = self._tok_keys(cache, hs, rows, s)
-            lg = torch.einsum("hd,htd->ht", q, keys).view(n, S, s).amax(-1) * sc
+            if self.tok_kernel:
+                from .fsb_fast_step import rerank_scores_fast
+                selm = torch.where(shok, sh, torch.full_like(sh, -1))
+                lg_l = []
+                for l in self.levels:
+                    cs = self.cols[l]
+                    n = cs.stop - cs.start
+                    lg_l.append(rerank_scores_fast(selm[cs].reshape(n, 1, S).contiguous(), q[cs].reshape(n, 1, -1).contiguous(),
+                                                   None, None, None, None, T["hs"][l], sc, s, "max",
+                                                   self.caches[l].rerank_keys()).view(n, S))
+                lg = torch.cat(lg_l, 0)
+            else:
+                rows = (sh[..., None] * s + torch.arange(s, device=dev)).view(nh, S * s)
+                keys = torch.cat([self._tok_keys(self.caches[l], T["hs"][l], rows[self.cols[l]], s) for l in self.levels], 0)
+                lg = torch.einsum("hd,htd->ht", q, keys).view(nh, S, s).amax(-1) * sc
             scr = (lg + torch.gather(pri, 1, sh)).masked_fill(~shok, NEG)
             hit = torch.gather(sh, 1, scr.argmax(-1, keepdim=True))[:, 0]
             hit = torch.where(mvis >= 2, hit, torch.full_like(hit, -1))
             # the raw hit counts of the positions before p: add position p - 1 once (a repeated step adds nothing)
-            prev = (p - 1).clamp_min(0).view(1)
-            ip = torch.cat([self.lay[l2]["ids"].index_select(0, prev) for l2 in low] + [st["ids"].index_select(0, prev)],
-                           dim=1)[0]
-            w = (ip >= 0).float() * (st["done"] < p).float()
-            st["rawcnt"].scatter_add_(0, ip.clamp(min=0), w)
-            st["rawtot"].add_(w.sum())
-            st["done"].copy_(p)
+            ip = T["ids"].index_select(0, (p - 1).clamp_min(0).view(1))[0]
+            w = (ip >= 0).float() * (T["done"] < p).float()
+            add = T["memL"].float() * w[None, :]
+            T["rawcnt"].scatter_add_(1, ip.clamp(min=0)[None, :].expand_as(add), add)
+            T["rawtot"].add_(add.sum(1))
+            T["done"].copy_(p)
             if self.habit is not None:
-                bh = st["rawcnt"].gather(0, hit.clamp(min=0))
-                tb = st["rawtot"]
+                bh = T["rawcnt"][T["lrank"], hit.clamp(min=0)]
+                tb = T["rawtot"].index_select(0, T["lrank"])
                 keep = (hit >= 0) & ((bh <= self.habit * tb) | (tb < 64))
             else:
                 keep = hit >= 0
-            st["ids"].index_copy_(0, pv, hit.view(1, n))
-            st["keep"].index_copy_(0, pv, keep.view(1, n))
-            if self.first is None or li < self.first:
+            T["ids"].index_copy_(0, pv, hit.view(1, nh))
+            T["keep"].index_copy_(0, pv, keep.view(1, nh))
+            if not self.rd:
                 return
-            ids_all = torch.cat([self.lay[l2]["ids"].index_select(0, pv) for l2 in low] + [hit.view(1, n)], dim=1)[0]
-            keep_all = torch.cat([self.lay[l2]["keep"].index_select(0, pv) for l2 in low] + [keep.view(1, n)], dim=1)[0]
-            eq = (ids_all[:, None] == ids_all[None, :]) & keep_all[None, :]
-            counted = keep_all & (eq.sum(-1) >= self.agree)
-            st["cid"].index_copy_(0, pv, torch.where(counted, ids_all, torch.full_like(ids_all, -1)).view(1, -1))
-            widx = p + torch.arange(-self.window, 0, device=dev)
-            wc = st["cid"].index_select(0, widx.clamp_min(0))
-            wv = (wc >= 0) & (widx >= 0)[:, None]
-            cnt = torch.zeros(st["rawcnt"].shape[0], device=dev).scatter_add_(0, wc.clamp(min=0).reshape(-1),
-                                                                             wv.float().reshape(-1))
-            r, cell = cnt.max(0)
-            oc = cell + torch.arange(self.nb + 1, device=dev)
-            off = torch.where((r > self.min_w) & (oc < mvis), oc, torch.full_like(oc, -1))
-            st["off"].index_copy_(0, pv, off.view(1, -1))
+            memR = T["memR"]
+            eq = (hit[:, None] == hit[None, :]) & keep[None, :]
+            cnt = (eq[None] & memR[:, None, :]).sum(-1)
+            counted = keep[None] & memR & (cnt >= self.agree)
+            T["cid"].index_copy_(0, pv, torch.where(counted, hit[None].expand_as(counted), torch.full_like(cnt, -1))[None])
+            # the offers of position p + 1: counted hits of positions p - window + 1 .. p
+            widx = p + torch.arange(-self.window + 1, 1, device=dev)
+            wc = T["cid"].index_select(0, widx.clamp_min(0))                       # (window, nr, nh)
+            wv = ((wc >= 0) & (widx >= 0)[:, None, None]).float()
+            nr = wc.shape[1]
+            cells = torch.zeros((nr, T["rawcnt"].shape[1]), device=dev).scatter_add_(
+                1, wc.clamp(min=0).permute(1, 0, 2).reshape(nr, -1), wv.permute(1, 0, 2).reshape(nr, -1))
+            r, cell = cells.max(1)
+            mv1 = ((p + 1) // Bq * Bq) // s
+            oc = cell[:, None] + torch.arange(self.nb + 1, device=dev)
+            off = torch.where((r > self.min_w)[:, None] & (oc < mv1), oc, torch.full_like(oc, -1))
+            T["off"].index_copy_(0, pv + 1, off[None])
 
     # ---- reporting -----------------------------------------------------------------------------------------------
     @torch.no_grad()
     def offers(self, end: int) -> dict:
         """{level: (end, nb + 1) offered cells of positions < end (-1 = none)} of the current sequence."""
-        return {l: self.lay[l]["off"][:end].clone() for l in self.levels
-                if l in self.lay and "off" in self.lay[l]}
+        return {l: self.lay[l]["off"][:end].clone() for l in self.rd if l in self.lay}
 
     @torch.no_grad()
     def offered_fraction(self, end: int) -> dict:

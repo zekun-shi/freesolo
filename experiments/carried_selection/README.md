@@ -1,7 +1,7 @@
 # Carried selection: handing a long-range hit from the heads that find it to the heads that need it
 
-An experimental change to the FS long-range selection at 743M. Most results come from a research operator in PyTorch; section 3c
-has a first implementation in the real FS-B path, scored by `scripts/eval_ruler_fsb.sh` and timed. Background and
+An experimental change to the FS long-range selection at 743M. Most results come from a research operator in PyTorch; sections 3c and 3d
+have an implementation in the real FS-B path, scored by `scripts/eval_ruler_fsb.sh` from 8k to 128k and timed. Background and
 the diagnosis that led here: `experiments/recall_cpt/README.md`, section 5.1.
 
 Status: work in progress, shared so that you can see it and object early. Section 8 lists what is missing.
@@ -17,8 +17,10 @@ Status: work in progress, shared so that you can see it and object early. Sectio
   (section 3). Offered cells replace native ones, so the number of cells read is unchanged.
 - **It is not just reading more.** Giving every head of the upper layers 3 extra cells of its own choice adds 0.3 points on the
   released weights at 8k and 1.5 on recall-trained weights; the rule, reading no extra cells, adds about 5 (section 4).
-- **It works in the real FS-B path** (section 3c): released weights under `scripts/eval_ruler_fsb.sh`, 31.71 -> 33.98 at 8k and 27.36 -> 30.75
-  at 16k, with decode 16-24% slower in a first, unoptimised implementation.
+- **It works in the real FS-B path** (sections 3c, 3d), under `scripts/eval_ruler_fsb.sh` with no retraining: released FreeSolo-B-743M
+  31.99 -> 34.52 (8k), 30.72 -> 33.24 (16k), 27.61 -> 31.70 (32k), 24.44 -> 28.98 (64k), 20.33 -> 22.54 (128k); released FreeSolo-743M
+  31.71 -> 33.98 (8k) up to 20.15 -> 25.71 (64k); recall-trained weights 36.01 -> 39.20 and 33.90 -> 38.12. Decode is about 10% slower
+  (replacing). LongBench-E on FreeSolo-B-743M loses about half a point (-0.55 [-1.02, -0.08]).
 - **It adds to FS-B's selection.** With FS-B's own selection rule reproduced in the research operator, 13-task mean: released weights 30.9 -> 33.9
   at 8k and 26.9 -> 32.0 at 16k; recall-trained weights 37.9 -> 41.0 and 34.4 -> 37.7 (section 3b). Against the
   FS-B launcher, a different code path, the 13-task gain of the FS version is +1.8 to +6.4 (section 3).
@@ -220,6 +222,68 @@ Two things we noticed in the branch while doing this: with the captured decode g
 bit-identical; and the fused decode readout accepts at most 4 cells at head_dim 96, so a 7-cell read falls back to an eager path at about
 12 tokens/s unless it gets its own readout, which is why `fsb_carry.py` contains one.
 
+## 3d. Real path, second round: FreeSolo-B-743M, recall-trained weights, 32k to 128k, LongBench-E
+
+Same implementation as 3c with a faster decode step (below). Rule file for the released FreeSolo-B-743M: `rules/rule_FreeSolo-B-743M.json`,
+made by the same RULER-free calibration (origin heads 8.11, 13.9, 9.10, 7.15, 10.5, 10.15, 8.2, 13.14; agree 6; habit 0.1).
+`scripts/eval_ruler_fsb.sh`, 13 tasks, n = 100 (n = 50 at 128k), eager decode, same prompts; difference to rule off with a 95% paired
+bootstrap interval.
+
+| Weights | Length | rule off | replacing | adding |
+|---|---|---|---|---|
+| released FreeSolo-B-743M | 8k | 31.99 | 34.52 (+2.53 [+1.31, +3.81]) | 34.56 (+2.57 [+1.43, +3.77]) |
+| | 16k | 30.72 | 33.24 (+2.51 [+1.39, +3.67]) | 31.83 (+1.11 [+0.06, +2.19]) |
+| | 32k | 27.61 | 31.70 (+4.09 [+2.90, +5.34]) | 30.63 (+3.02 [+1.90, +4.16]) |
+| | 64k | 24.44 | 28.98 (+4.55 [+3.23, +5.85]) | 28.42 (+3.98 [+2.64, +5.25]) |
+| | 128k | 20.33 | 22.54 (+2.21 [+0.62, +3.79]) | 22.72 (+2.39 [+0.91, +3.93]) |
+| released FreeSolo-743M | 32k | 25.45 | 28.58 (+3.13 [+1.85, +4.47]) | 27.47 (+2.02 [+0.72, +3.30]) |
+| | 64k | 20.15 | 25.71 (+5.56 [+4.22, +6.97]) | 24.76 (+4.61 [+3.37, +5.90]) |
+| | 128k | 16.04 | 21.89 (+5.84 [+3.86, +7.88]) | +5.35 [+3.40, +7.31] on 12 tasks |
+| recall-trained (`zb_synthsep`) | 8k | 36.01 | 39.20 (+3.20 [+1.74, +4.69]) | 37.19 (+1.18 [+0.01, +2.40]) |
+| | 16k | 33.90 | 38.12 (+4.22 [+2.72, +5.74]) | 35.76 (+1.86 [+0.51, +3.14]) |
+
+- The rule-off rows for FreeSolo-B-743M equal the reference runs (31.99 / 30.72 / 27.61). With the captured decode graph the same
+  comparison gives 32.22 -> 34.88 / 34.13 at 8k and 30.39 -> 33.02 / 32.19 at 16k for FreeSolo-B-743M, and 36.64 -> 39.53 / 37.55 and
+  33.52 -> 38.36 / 36.46 for the recall-trained weights.
+- For reference, the paper's SWAN-GPT 743M row is 32.0 / 30.5 / 28.59 / 26.88 at 8k / 16k / 32k / 64k; FreeSolo-B-743M with replacing
+  is 34.52 / 33.24 / 31.70 / 28.98. We have not run SWAN-GPT on these prompts ourselves.
+- The gain on FreeSolo-B-743M is mostly MK-1 (29 -> 57 at 8k, 33 -> 62 at 16k). On the recall-trained weights MK-2 goes 4 -> 26
+  and MK-3 1 -> 21 at 8k, and multi-query and multi-value fall by 4 to 12.
+- No code change was needed for 64k and 128k; peak memory with the rule is 17.7 GiB at 64k and 34.3 GiB at 128k (16.5 / 28.8 without).
+
+**LongBench-E, 13 tasks, full sets, FreeSolo-B-743M** (`fsb_path/eval_longbench13_carry.py`; rule off reproduces our stored run on
+3668 of 3668 generations):
+
+| | Qasper | MFQA | Hotpot | 2Wiki | GovRep | MNews | SAMSum | TREC | Trivia | PCount | PRetr | LCC | Repo | mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| rule off | 6.57 | 14.64 | 7.37 | 8.40 | 13.87 | 13.12 | 14.52 | 22.50 | 22.36 | 2.42 | 6.32 | 20.45 | 24.95 | 13.65 |
+| replacing | 6.17 | 14.12 | 6.78 | 6.89 | 15.22 | 13.63 | 15.51 | 17.67 | 20.58 | 2.84 | 5.98 | 20.80 | 24.20 | 13.11 |
+| adding | 6.43 | 14.21 | 6.45 | 7.69 | 14.95 | 13.39 | 14.87 | 20.00 | 21.10 | 2.45 | 6.30 | 20.16 | 23.98 | 13.23 |
+
+Replacing is -0.55 [-1.02, -0.08] and adding -0.42 [-0.79, -0.04] on the 13-task mean: a small loss that the interval separates
+from zero, mostly TREC (-4.8 replacing) and 2WikiMQA (-1.5), with GovReport up by 1.1 to 1.3. So on FS-B the rule is a RULER gain with a
+measurable LongBench cost, in both forms.
+
+**Decode causality.** 18 prompt pairs at 8k that agree up to a cut inside a teacher-forced decode of 192 tokens: the largest logit
+difference before the cut is 0.0 in 18 of 18 pairs for off, replacing and adding, eager and captured graph, with offers active before
+the cut in every rule-on pair. At 16k only two pairs were run, in a region without offers.
+
+**Speed** (released FreeSolo-743M, one L40S, batch 1, median decode step, captured graph):
+
+| | off | replacing | adding |
+|---|---|---|---|
+| 8k, tokens/s | 142.7 | 128.4 (was 120.0) | 115.4 (was 108.8) |
+| 16k, tokens/s | 141.7 | 126.9 | 114.5 |
+
+The origin layers now only store their heads' queries, and one batched pass at the last origin layer computes all hits and the next
+position's offers; the generated tokens are identical to the first version on 1300 of 1300 examples in each of four full 8k runs.
+Prefill is unchanged (10-16% slower than off). Batch size above 1 is still missing and is not a small change: every state table
+needs a batch dimension.
+
+One more observation on the unmodified evaluator: when a LongBench task is split into shards, some rule-off generations differ from
+the unsharded run (4 of the first 6 of multi_news), so the output for a prompt depends on what the process handled before it; and with
+`fs_fused_attn=0` the graph capture fails for every generation and decode runs on the eager fallback.
+
 ## 4. Control: is it only more reading?
 
 "+3 own cells" gives every head of layers 10-23 its top 7 cells by its own score instead of 4, at every position; the rule offers cells
@@ -314,6 +378,23 @@ Again the learned gate is no better than the untrained rule, and it does not avo
 +1.0 / +0.4: training at 4 cells raises multi-query and multi-value (50.8 / 48.2 at 8k, against 47.0 / 44.0 when trained at 16), and the
 rule takes most of that back while it adds MK-2, MK-3 and S-NIAH-3.
 
+**Third attempt: train with the rule always on** (no gate; `ze_on_*`). Same recipe and data as `zd_ctrl4`, with the rule applied to every
+upper-layer head throughout training: cells added, cells replaced, and a two-slot version that carries the two strongest cells with one
+follower each (`carry_slots`). 13 tasks, n = 100, scored with the rule each was trained with:
+
+| | 8k | 16k | MQ (8k) | MV (8k) |
+|---|---|---|---|---|
+| `zd_ctrl4`, native | 39.00 | 34.50 | 48.2 | 50.8 |
+| `zd_ctrl4` with the untrained rule, adding | 40.01 | 34.88 | 41.8 | 47.8 |
+| trained with the rule on, adding | 39.89 | 36.31 | 40.5 | 44.5 |
+| trained with the rule on, replacing | 37.82 | 34.31 | 34.5 | 35.5 |
+| trained with the rule on, two slots | 41.17 | 34.79 | 41.8 | 45.8 |
+
+We had set the mark at one point above the untrained rule at both lengths with multi-query and multi-value within 3 of the native control;
+no arm reaches it. Continued pretraining with the mechanism present does not teach these weights to use it better than they do untrained,
+and the multi-query / multi-value cost stays. The untrained two-slot rule on the control was not run. What remains untested is training
+from scratch with the mechanism present.
+
 `test_gate.py` passes for the content gate on FreeSolo-743M: with closed gates the logits equal the default research operator's exactly, changing
 tokens after a position does not change logits before it, and gate and slope receive gradients.
 
@@ -325,11 +406,12 @@ tokens after a position does not change logits before it, and gate and slope rec
 | `gen_rlr.py` | RULER and LongBench generation through that operator, with the repository's scorer |
 | `train_carried.py` | `train_dist.py` with the operator patched in (`RLR_OPTS`) and synthetic data (`SYNTH_P`, `SYNTH_MODULE`) |
 | `strip_gates.py` | copies a trained checkpoint without the gate parameters, which the repository's loader rejects |
-| `fsb_path/` | the implementation in the FS-B inference path: module, patch against the rebuttal branch, tests (section 3c) |
+| `fsb_path/` | the implementation in the FS-B inference path: module, patch against the rebuttal branch, tests, and the LongBench evaluator with the two options (sections 3c, 3d) |
 | `test_gate.py` | exactness, causality and gradient checks; needs one GPU |
 | `confirm_longbench.py` | the pooled statistic of the LongBench confirmation in section 5 |
 | `rules/` | origin heads and constants per checkpoint, with the calibration grid |
-| `results/ruler_carried.csv`, `results/longbench_carried.csv` | every number above, per task |
+| `results/ruler_carried.csv`, `results/longbench_carried.csv` | per-task numbers of sections 3 to 6 (research operator) |
+| `results/ruler_fsb_path_round2.csv`, `results/ruler_trained_rule_on.csv` | per-task numbers of section 3d and of the third training attempt in section 6 |
 
 ```bash
 cd $REPO; D=experiments/carried_selection; export PYTHONPATH=$REPO:$REPO/$D
@@ -354,8 +436,7 @@ agrees at 95-99% of positions. Its generation cache gave the same greedy output 
 
 Missing, in the order we would do it:
 
-1. The FS-B path version (3c): batches, a sparse shortlist and prefill for long contexts, the recall-trained weights, LongBench
-   through it, and the origin heads' scoring in a kernel. FS-B's token rerank could supply the hits with almost no new scoring,
+1. The FS-B path version (3c, 3d): batches, the origin heads' scoring in a kernel, and the LongBench cost (TREC, 2WikiMQA). FS-B's token rerank could supply the hits with almost no new scoring,
    but its score is `lse_pos`, not our best-token score, and that pairing has not been measured.
 2. The cost on multi-query and multi-value, which grows as the weights get better at those tasks (section 6). Two learned gates
    did not solve it.

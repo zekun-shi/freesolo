@@ -110,7 +110,7 @@ index 41478ac..c797cb8 100644
      lr0 = readout_handoff(attn) if pend is not None else None
      y = readout()
 diff --git a/src/fsattn/fsb_tree.py b/src/fsattn/fsb_tree.py
-index 55d9b78..9155a9b 100644
+index 55d9b78..5908566 100644
 --- a/src/fsattn/fsb_tree.py
 +++ b/src/fsattn/fsb_tree.py
 @@ -2590,6 +2590,10 @@ def fsb_long_range(attn, Q, K, V, sigma, N, kv_padded=None, _stage_check=False):
@@ -143,7 +143,7 @@ index 55d9b78..9155a9b 100644
              # FSB_DECODE_V2: the plain path's beams, re-rank and readout in one kernel (same read cells), else the chain
              from .fsb_decode_cuda import decode_read_fused
              got = decode_read_fused(attn, fc, tk, cache, q_t, qr, qpos, lam, sigv, rc, rr, tokK, ukw, sr, pos_t, d_eff)
-@@ -2991,11 +2998,17 @@ def _forest_token(attn, q_t, cache, sigma, pos, fc, c_h=None, pos_f=None, sr=Non
+@@ -2991,11 +2998,18 @@ def _forest_token(attn, q_t, cache, sigma, pos, fc, c_h=None, pos_f=None, sr=Non
                                      rq=rq, delta_eff=d_eff, **union_kw(attn), **hkw,
                                      **rr_kw(attn), **margin_kw(attn), **bkw, **ukw, **uqkw, **upkw,
                                      **({"prov_out": prov} if prov is not None else {}))
@@ -155,7 +155,8 @@ index 55d9b78..9155a9b 100644
          fc._last_prov = prov[0]
      from .fsb_fast_step import decode_readout_fast
      rout = decode_readout_fast(attn, cache, q_t, sel, pos_t, sr=sr)
-+    if rout is None and _off is not None and getattr(cache, "use_int8", False) and q_t.shape[0] == 1:
++    if (rout is None and _off is not None and getattr(cache, "use_int8", False) and q_t.shape[0] == 1
++            and q_t.is_cuda and torch.cuda.is_current_stream_capturing()):
 +        from .fsb_carry import int8_readout                     # a read list the fused int8 readout does not take
 +        rout = int8_readout(attn, cache, q_t, sel)
      return rout if rout is not None else _fsb_decode_readout(attn, q_t, cache, sel, pos_t, full_buffer=True)

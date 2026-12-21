@@ -69,6 +69,7 @@ DEFAULTS = dict(
     carry_content=False,   # content-dependent accept gate, per head AND position: gate = clamp(carry_gain * (theta + phi * tanh(D / 4)), 0, 1)
                            # with D = best-token logit of the offered cells minus best-token logit of the head's own native cells
                            # (detached; no extra read). phi = lr_group_carry_slope, init 0: the model is unchanged at the start.
+    carry_slots=1,         # working-set size: offer the carry_slots most-hit cells of the window (each with its carry_nb followers)
     carry_candidate=False, # with selector fsb: the offered cells are only ADDED TO THE CANDIDATES of the token rerank, which then decides
                            # by its own score whether to read them (no forced read, same read count, no new scoring rule)
     carry_from=None,       # evaluation: model.safetensors holding the learned gates (keys ...lr_group_carry_accept / _emit)
@@ -76,6 +77,14 @@ DEFAULTS = dict(
                            # generation step computes the long range of the NEW positions only (earlier positions cannot change in a
                            # causal model). Call research_lr.reset_gen_cache(model) before every new sequence. Not with `pool`.
     qchunk=512,
+    dense_read=False,      # QUADRATIC COST. True: the layers named by topk_layers (all layers if None) read EVERY readable cell (the
+                           # same read as topk >= number of cells, computed as one masked softmax over the tokens: no gather, so it
+                           # fits in memory for training at 4k and for evaluation at 16k). Ignores topk and the selector there.
+    xbatch=False,          # TRAINING ONLY, micro-batch > 1: in-batch distractor cells. Each sequence's candidate cells are its own
+                           # readable cells plus the cells of the other sequences of the micro-batch that end at or before the same
+                           # query-block start (same positional rule, so no sequence can see its own future through another one).
+                           # Foreign cells get the prior at its far limit (erf = 1). Native selector, joint fusion and plain top-k
+                           # only. In eval mode or with one sequence the operator is unchanged.
     layers=None,           # None -> all layers; else a set of layer indices to modify (others stay native)
     stats=None,            # dict to accumulate statistics into
 )
@@ -159,6 +168,9 @@ def _carry_votes(self, o, Q, Kf, a, lam, sig, cen, cell_end, hm, li, N, M, s, Bq
     C = torch.cat([tot.new_zeros(B, 1, M), tot.cumsum(1)], 1)
     idx = torch.arange(N, device=dev)
     win = C[:, idx] - C[:, (idx - o["carry_window"]).clamp_min(0)]           # hits of positions p - window .. p - 1 (never p itself)
+    if o["carry_slots"] > 1:
+        tk = win.topk(min(int(o["carry_slots"]), M), dim=-1)                  # (B, N, m): the working set
+        return tk.indices, tk.values, tk.values[..., 0] > o["carry_min"]
     r, cell = win.max(-1)
     return cell, r, r > o["carry_min"]
 
@@ -200,9 +212,14 @@ def _carry_read(self, o, Lc, Vf, okb, top, k_eff, cell, r):
     B, H, nq, M, s = Lc.shape
     D, dev = Vf.shape[-1], Lc.device
     cm = torch.zeros(B, nq, M, dtype=torch.bool, device=dev)
-    for d in range(o["carry_nb"] + 1):
-        cd = cell + d
-        cm = cm | (torch.zeros(B, nq, M, dtype=torch.bool, device=dev).scatter_(-1, cd.clamp_max(M - 1)[..., None], True) & (cd < M)[..., None])
+    cells = cell if cell.dim() == 3 else cell[..., None]                          # (B, nq, slots)
+    rs = r if r.dim() == 3 else r[..., None]
+    for j in range(cells.shape[-1]):
+        live = rs[..., j] > o["carry_min"]
+        for d in range(o["carry_nb"] + 1):
+            cd = cells[..., j] + d
+            cm = cm | (torch.zeros(B, nq, M, dtype=torch.bool, device=dev).scatter_(-1, cd.clamp_max(M - 1)[..., None], True) & ((cd < M) & live)[..., None])
+    r = rs[..., 0]
     cm = cm[:, None] & okb                                                        # (B, 1, nq, M)
     if o["carry_replace"]:
         keep = torch.arange(k_eff, device=dev).view(1, 1, 1, k_eff) < (k_eff - cm.sum(-1, keepdim=True))
@@ -210,7 +227,7 @@ def _carry_read(self, o, Lc, Vf, okb, top, k_eff, cell, r):
         k_tot = k_eff
     else:
         cn = torch.zeros(B, H, nq, M, dtype=torch.bool, device=dev).scatter_(-1, top.indices, True) & okb
-        k_tot = min(M, k_eff + o["carry_nb"] + 1)
+        k_tot = min(M, k_eff + (o["carry_nb"] + 1) * int(o["carry_slots"]))
     cmc = cn | cm
     pick = cmc.to(torch.int8).topk(min(M, k_tot), dim=-1)
     idx, valid = pick.indices, pick.values.bool()
@@ -230,8 +247,119 @@ def _carry_read(self, o, Lc, Vf, okb, top, k_eff, cell, r):
     return torch.nan_to_num(torch.einsum("bhqt,bhqtd->bhqd", w.to(gv.dtype), gv))
 
 
+def _long_range_dense(self, Q, K, V, N):
+    """dense_read: every readable cell is read (quadratic cost). Equals the top-k path with topk >= number of cells."""
+    o = self._rlr
+    B, H, _, D = Q.shape
+    s, Bq = self.cell_stride, self._cell_block
+    li = getattr(self, "_rlr_idx", -1)
+    M = N // s
+    out = Q.new_zeros(B, H, N, D)
+    if M == 0:
+        return self.lr_norm(out)
+    Kf = K[:, :, :M * s].float()
+    Vf = V[:, :, :M * s]
+    tmul = o["temp"] if (o["temp_layers"] is None or li in o["temp_layers"]) else 1.0
+    _lt = getattr(self, "lr_group_logtemp", None)
+    gc, n0 = None, 0
+    if o.get("gen_cache") and not self.training:
+        gc = o.setdefault("_gc", {})
+        if ("out", li) in gc and gc[("out", li)].shape[2] <= N and gc[("out", li)].shape[0] == B:
+            n0 = gc[("out", li)].shape[2]
+            out[:, :, :n0] = gc[("out", li)]
+    tpos = torch.arange(M * s, device=Q.device)
+    for q0 in range(n0, N, o["qchunk"]):
+        q1 = min(q0 + o["qchunk"], N)
+        lim = (torch.arange(q0, q1, device=Q.device) // Bq * Bq) // s * s       # readable tokens of each query: [0, lim)
+        E = int(lim.max())
+        if E == 0:
+            continue
+        L = torch.einsum("bhqd,bhnd->bhqn", Q[:, :, q0:q1].float(), Kf[:, :, :E]) * self.scale * tmul
+        if _lt is not None:
+            L = L * torch.exp(o["temp_gain"] * _lt.float()).view(1, -1, 1, 1).to(L.dtype)
+        L = L.masked_fill((tpos[None, :E] >= lim[:, None]).view(1, 1, q1 - q0, E), float("-inf"))
+        w = torch.nan_to_num(torch.softmax(L, dim=-1), nan=0.0)                  # rows with nothing readable -> 0
+        out[:, :, q0:q1] = torch.matmul(w.to(Vf.dtype), Vf[:, :, :E]).to(out.dtype)
+        del L, w
+    if gc is not None:
+        gc[("out", li)] = out.detach()
+    return self.lr_norm(out.to(Q.dtype)) * o["gain"]
+
+
+def _long_range_xbatch(self, Q, K, V, sigma, N):
+    """xbatch: top-k over own readable cells plus the other sequences' cells under the same positional rule (training only)."""
+    o = self._rlr
+    for k_, v_ in (("selector", "native"), ("prior", "native"), ("farfield", "none"), ("fusion", "joint"), ("neighbours", 0),
+                   ("zthresh", None), ("qema", 0.0), ("pool", None), ("carry", 0), ("sel_heads", None)):
+        if o[k_] != v_:
+            raise ValueError(f"xbatch supports only the default {k_}")
+    B, H, _, D = Q.shape
+    s, Bq = self.cell_stride, self._cell_block
+    dev = Q.device
+    li = getattr(self, "_rlr_idx", -1)
+    M = N // s
+    out = Q.new_zeros(B, H, N, D)
+    if M == 0:
+        return self.lr_norm(out)
+    MB = B * M
+    Kf = K[:, :, :M * s].float()
+    a = Kf.view(B, H, M, s, D).norm(dim=-1).amax(-1)                             # (B, H, M)
+    Kall = Kf.permute(1, 0, 2, 3).reshape(1, H, MB * s, D)                       # cell j of sequence x sits at x * M + j
+    Vall = V[:, :, :M * s].permute(1, 0, 2, 3).reshape(H, MB, s, D)
+    aall = a.permute(1, 0, 2).reshape(1, H, 1, MB)
+    cen = (torch.arange(M, device=dev, dtype=torch.float32) + 0.5) * s
+    cell_end = (torch.arange(M, device=dev) + 1) * s
+    lam = self.sel_scale.float().view(1, H, 1, 1)
+    sig = sigma.float().view(1, H, 1, 1)
+    kk = (o["topk"] if (o["topk_layers"] is None or li in o["topk_layers"]) else None) or self.cell_topk
+    tmul = o["temp"] if (o["temp_layers"] is None or li in o["temp_layers"]) else 1.0
+    _lt = getattr(self, "lr_group_logtemp", None)
+    bix = torch.arange(B, device=dev)
+    own = (torch.arange(MB, device=dev) // M)[None, :] == bix[:, None]           # (B, MB)
+    hi = torch.arange(H, device=dev).view(1, H, 1, 1)
+    xs = o.setdefault("_xb", [0.0, 0.0, 0])
+    for q0 in range(0, N, o["qchunk"]):
+        q1 = min(q0 + o["qchunk"], N)
+        nq = q1 - q0
+        pos = torch.arange(q0, q1, device=dev)
+        ok = cell_end[None, :] <= (pos // Bq * Bq)[:, None]                      # (nq, M): the same rule for every sequence
+        if not bool(ok.any()):
+            continue
+        okb = ok.repeat(1, B).view(1, 1, nq, MB)
+        L = torch.einsum("bhqd,xhnd->bhqn", Q[:, :, q0:q1].float(), Kall) * self.scale   # (B, H, nq, MB*s)
+        Lc = L.view(B, H, nq, MB, s)
+        erf = torch.erf((pos.float().view(1, 1, -1, 1) - cen.view(1, 1, 1, M)).abs() / (2.0 * sig))     # (1, H, nq, M)
+        erf = torch.where(own.view(B, 1, 1, MB), erf.repeat(1, 1, 1, B), torch.ones((), device=dev))      # foreign cells: far limit
+        score = (Lc.mean(-1) + lam * aall * erf).masked_fill(~okb, -1e9)
+        k_eff = min(kk, MB)
+        top = score.detach().topk(k_eff, dim=-1)
+        cmask = torch.zeros(B, H, nq, MB, dtype=torch.bool, device=dev).scatter_(-1, top.indices, True) & okb
+        pick = cmask.to(torch.int8).topk(k_eff, dim=-1)
+        idx, valid = pick.indices, pick.values.bool()                            # (B, H, nq, k)
+        gl = torch.gather(Lc, 3, idx[..., None].expand(-1, -1, -1, -1, s)) * tmul
+        if _lt is not None:
+            gl = gl * torch.exp(o["temp_gain"] * _lt.float()).view(1, -1, 1, 1, 1).to(gl.dtype)
+        gl = gl.masked_fill(~valid[..., None], float("-inf")).reshape(B, H, nq, k_eff * s)
+        gv = Vall[hi, idx].reshape(B, H, nq, k_eff * s, D)
+        w = torch.nan_to_num(torch.softmax(gl, dim=-1), nan=0.0)
+        out[:, :, q0:q1] = torch.einsum("bhqt,bhqtd->bhqd", w.to(gv.dtype), gv).to(out.dtype)
+        with torch.no_grad():                                                    # share of the cells read that are foreign
+            xs[0] += float((valid & ~torch.gather(own.view(B, 1, 1, MB).expand(B, H, nq, MB), 3, idx)).sum())
+            xs[1] += float(valid.sum())
+        del L, Lc, gl, gv, w
+    xs[2] += 1
+    if xs[2] % 4800 == 0:
+        print(f"[xbatch] calls {xs[2]} | foreign share of cells read {xs[0] / max(xs[1], 1.0):.4f} | B {B}", flush=True)
+        xs[0] = xs[1] = 0.0
+    return self.lr_norm(out.to(Q.dtype)) * o["gain"]
+
+
 def _long_range(self, Q, K, V, sigma, N):
     o = self._rlr
+    if o.get("xbatch") and self.training and Q.shape[0] > 1:
+        return _long_range_xbatch(self, Q, K, V, sigma, N)
+    if o.get("dense_read") and (o["topk_layers"] is None or getattr(self, "_rlr_idx", -1) in o["topk_layers"]):
+        return _long_range_dense(self, Q, K, V, N)
     B, H, _, D = Q.shape
     s, Bq = self.cell_stride, self._cell_block
     dev = Q.device
@@ -451,7 +579,7 @@ def _long_range(self, Q, K, V, sigma, N):
                 o["stats"]["carry_positions"] = o["stats"].get("carry_positions", 0.0) + float(act.numel())
             if o["carry_candidate"]:
                 g = None
-            if g is not None and o["carry_content"]:
+            if g is not None and o["carry_content"] and o["carry_slots"] == 1:
                 g = _carry_content_gate(self, o, Lc, okb, top, car[0][:, q0:q1], g)
             elif g is not None:
                 g = g.view(1, H, 1, 1)
@@ -546,7 +674,7 @@ def install_class(**opts):
             self.lr_group_logtemp = torch.nn.Parameter(torch.zeros(self.n_heads))
         FSAttn.__init__ = __init__
         FSAttn._rlr_init_patched = True
-    if (o["carry"] or o["origin_heads"] or o["sel_heads"]) and not getattr(FSAttn, "_rlr_carry_patched", False):
+    if (o["carry"] or o["origin_heads"] or o["sel_heads"] or o["topk_layers"] is not None) and not getattr(FSAttn, "_rlr_carry_patched", False):
         from experiments.scaling.model import FreeSoloLM
         _init2, _minit = FSAttn.__init__, FreeSoloLM.__init__
 
