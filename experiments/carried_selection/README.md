@@ -5,6 +5,7 @@ have an implementation in the real FS-B path, scored by `scripts/eval_ruler_fsb.
 the diagnosis that led here: `experiments/recall_cpt/README.md`, section 5.1.
 
 Status: work in progress, shared so that you can see it and object early. Section 8 lists what is missing.
+A status board of everything tried around this, including the negative results, is in `../architecture_pilots/README.md`.
 
 ## 1. Summary
 
@@ -443,7 +444,7 @@ Missing, in the order we would do it:
 3. The read-budget control at 16k on the released weights (8 of 13 tasks done).
 5. Kernel versions and real latency. FS needs one extra rerank call for 8 heads. FS-L also needs somewhere to keep an offered
    cell that the receiving head has already evicted.
-6. 2k, 4k, 32k and longer; 341M and 1.3B.
+6. 341M and 1.3B through the real path (queued); 2k and 4k.
 
 **Prior art.** 27 papers were checked from extracted text; of the nearest, LessIsMore has had a second reading and HySparse, SnapKV and LServe
 still need one. We did not find this combination, but the parts exist: one selection shared by all heads at one position

@@ -23,6 +23,8 @@ Contents of this directory:
 | `test_synth.py` | generator checks (length, determinism, placement, separators) |
 | `tools/tabulate_ruler.py`, `tools/make_data_examples.py` | table and example helpers |
 
+Later architecture work: `../carried_selection/README.md`; status board with the negative results: `../architecture_pilots/README.md`.
+
 ## 1. Summary
 
 - Tried: mixing 10-40% synthetic recall chunks into the two-stage FS-B recipe (`scripts/cpt_freesolo_b_743m.sh`) and
