@@ -444,7 +444,7 @@ Missing, in the order we would do it:
 3. The read-budget control at 16k on the released weights (8 of 13 tasks done).
 5. Kernel versions and real latency. FS needs one extra rerank call for 8 heads. FS-L also needs somewhere to keep an offered
    cell that the receiving head has already evicted.
-6. 341M and 1.3B through the real path (queued); 2k and 4k.
+6. 341M through the real path (running); 2k and 4k; sizes above 743M.
 
 **Prior art.** 27 papers were checked from extracted text; of the nearest, LessIsMore has had a second reading and HySparse, SnapKV and LServe
 still need one. We did not find this combination, but the parts exist: one selection shared by all heads at one position

@@ -13,7 +13,7 @@ counts only if it beats the dense state of the art, i.e. SWAN-GPT (paper, 743M: 
 | Idea | Cost class | Outcome | Where |
 |---|---|---|---|
 | Carried selection, untrained, real FS-B path | FS-B + about 10% decode time | **Works on RULER**: FreeSolo-B-743M +2.5 / +2.5 / +4.1 / +4.6 at 8k / 16k / 32k / 64k; LongBench-E -0.55 [-1.02, -0.08] | `../carried_selection`, 3c, 3d |
-| Carried selection at 341M and 1.3B | same | queued | `../carried_selection`, section 8 |
+| Carried selection at 341M (FreeSolo-341M, FreeSolo-B-341M), 8k to 128k | same | running | `../carried_selection`, section 8 |
 | Learned accept gate per head | same | no gain over the untrained rule | `../carried_selection`, 6 |
 | Content-dependent gate | same | no gain over the untrained rule | `../carried_selection`, 6 |
 | Continued pretraining with the rule always on (adding, replacing, two slots) | same | no gain over the untrained rule; multi-query / multi-value cost stays | `../carried_selection`, 6 |
