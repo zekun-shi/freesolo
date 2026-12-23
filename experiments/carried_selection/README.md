@@ -285,6 +285,29 @@ One more observation on the unmodified evaluator: when a LongBench task is split
 the unsharded run (4 of the first 6 of multi_news), so the output for a prompt depends on what the process handled before it; and with
 `fs_fused_attn=0` the graph capture fails for every generation and decode runs on the eager fallback.
 
+## 3e. Real path at 341M (partial)
+
+Same code, no change needed for the smaller model. Rule files from the same calibration: `rules/rule_FreeSolo-B-341M.json` and
+`rules/rule_FreeSolo-341M.json` (origin heads 9.14, 9.5, 9.4, 11.12, 5.15, 7.4, 3.3, 10.13; agree 5). The 743M head list scores near
+zero at 341M, so the heads have to be found per checkpoint. `scripts/eval_ruler_fsb.sh`, n = 100, same prompts; complete rows only
+unless marked:
+
+| Weights | Length, decode | tasks | rule off | replacing | adding |
+|---|---|---|---|---|---|
+| released FreeSolo-B-341M | 8k, captured graph | 13 | 26.94 | 31.87 (+4.93 [+3.73, +6.22]) | 29.85 (+2.91 [+2.00, +3.82]) |
+| | 16k, eager | 13 | 19.75 | 26.34 (+6.59 [+5.32, +7.88]) | 22.71 (+2.95 [+1.96, +3.92]) |
+| | 16k, captured graph | 13 | 20.28 | 26.88 (+6.59 [+5.28, +7.89]) | 22.78 (+2.49 [+1.48, +3.56]) |
+| | 32k, eager | 10 so far | | +7.61 [+6.11, +9.08] | +4.29 [+3.03, +5.62] |
+| | 64k, eager | 10 so far | | +1.59 [+0.74, +2.47] | incomplete |
+| released FreeSolo-341M | 16k, eager | 13 | 17.60 | 20.85 (+3.25 [+2.28, +4.27]) | 19.41 (+1.81 [+1.12, +2.52]) |
+
+At 16k on FreeSolo-B-341M the gain is S-NIAH-2 62 -> 81, S-NIAH-3 24 -> 48, MK-1 20 -> 50 and multi-query 11.0 -> 20.0. At 64k the
+341M model is near its floor with or without the rule (S-NIAH-2 11, MK-1 6 without it) and the gain is small. The rule-off 8k score
+is 26.94 where an earlier launcher run of ours on the main branch gave 27.58 (paper 26.6); with the options off this tree equals the
+unmodified rebuttal branch on 15 of 15 prompts, so the difference is not the rule's, but its cause is not established. Eager 8k, 32k to
+128k, FreeSolo-341M at the other lengths and LongBench-E at 341M were still running when this was written. No checkpoint above 743M
+is released, so the rule has not been tried at 1.3B; a FreeSolo 1.3B is being trained from scratch for that.
+
 ## 4. Control: is it only more reading?
 
 "+3 own cells" gives every head of layers 10-23 its top 7 cells by its own score instead of 4, at every position; the rule offers cells
@@ -412,6 +435,7 @@ tokens after a position does not change logits before it, and gate and slope rec
 | `confirm_longbench.py` | the pooled statistic of the LongBench confirmation in section 5 |
 | `rules/` | origin heads and constants per checkpoint, with the calibration grid |
 | `results/ruler_carried.csv`, `results/longbench_carried.csv` | per-task numbers of sections 3 to 6 (research operator) |
+| `results/ruler_fsb_path_341m.csv` | per-task numbers of section 3e (rows with fewer than 13 tasks are incomplete) |
 | `results/ruler_fsb_path_round2.csv`, `results/ruler_trained_rule_on.csv` | per-task numbers of section 3d and of the third training attempt in section 6 |
 
 ```bash
@@ -444,7 +468,7 @@ Missing, in the order we would do it:
 3. The read-budget control at 16k on the released weights (8 of 13 tasks done).
 5. Kernel versions and real latency. FS needs one extra rerank call for 8 heads. FS-L also needs somewhere to keep an offered
    cell that the receiving head has already evicted.
-6. 341M through the real path (running); 2k and 4k; sizes above 743M.
+6. The rest of 341M through the real path (3e, running); 2k and 4k; 1.3B (no released checkpoint; one is being trained).
 
 **Prior art.** 27 papers were checked from extracted text; of the nearest, LessIsMore has had a second reading and HySparse, SnapKV and LServe
 still need one. We did not find this combination, but the parts exist: one selection shared by all heads at one position

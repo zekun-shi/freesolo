@@ -3,7 +3,7 @@
 Status board for the architecture ideas tried after the recipe work (`../recall_cpt/README.md`) and around carried selection
 (`../carried_selection/README.md`). Negative results are listed with their numbers so that nobody repeats them by accident.
 All RULER numbers are 13-task means, n = 100, greedy, same prompts within a comparison; intervals are 95% paired bootstrap.
-Last updated 22 December 2026.
+Last updated 23 December 2026.
 
 The bar we use: an idea that stays at FreeSolo's inference cost counts if it is better or equal; an idea that costs more (dense reads)
 counts only if it beats the dense state of the art, i.e. SWAN-GPT (paper, 743M: 45.7 / 37.2 / 32.0 / 30.5 / 28.59 at 2k / 4k / 8k / 16k / 32k).
@@ -13,7 +13,8 @@ counts only if it beats the dense state of the art, i.e. SWAN-GPT (paper, 743M: 
 | Idea | Cost class | Outcome | Where |
 |---|---|---|---|
 | Carried selection, untrained, real FS-B path | FS-B + about 10% decode time | **Works on RULER**: FreeSolo-B-743M +2.5 / +2.5 / +4.1 / +4.6 at 8k / 16k / 32k / 64k; LongBench-E -0.55 [-1.02, -0.08] | `../carried_selection`, 3c, 3d |
-| Carried selection at 341M (FreeSolo-341M, FreeSolo-B-341M), 8k to 128k | same | running | `../carried_selection`, section 8 |
+| Carried selection at 341M, real FS-B path | same | **Works on RULER**: FreeSolo-B-341M +4.9 at 8k, +6.6 at 16k; FreeSolo-341M +3.3 at 16k; other lengths and LongBench running | `../carried_selection`, 3e |
+| FreeSolo 1.3B from scratch (12.5B tokens), then the rule on it | FS | training | section 4 |
 | Learned accept gate per head | same | no gain over the untrained rule | `../carried_selection`, 6 |
 | Content-dependent gate | same | no gain over the untrained rule | `../carried_selection`, 6 |
 | Continued pretraining with the rule always on (adding, replacing, two slots) | same | no gain over the untrained rule; multi-query / multi-value cost stays | `../carried_selection`, 6 |
@@ -79,8 +80,10 @@ the control. Training is twice as slow as the control at this batch layout. The 
   at 7.5B for seeds 42 / 43; 341M: 2.703 and 2.546); their RULER runs are queued. Variants queued: shared working set (carried selection
   with two slots, present from the first update), token-level scoring in 8 router heads only, dense read in the middle third of the
   layers, dense read in all layers, dense trunk with top-4 cooldowns, and SWAN-GPT on the same ladder as the dense reference.
+- **FreeSolo 1.3B** (`1.3b_fs` of the scaling launcher, seed 42, 12.5B-token endpoint first): no checkpoint of that size is released, so
+  this is the base for testing carried selection above 743M. RULER and the rule's evaluation run on the endpoint checkpoint.
 - **SWAN-GPT 743M** through the rebuttal launcher (61,035 updates) on the canonical corpus with the batch plan of the 40BT geometry:
-  at update 35,440, validation loss 2.377. It will be scored on the same RULER prompts as everything above, which the comparison in
+  at update 41,460 of 61,035, validation loss 2.348. It will be scored on the same RULER prompts as everything above, which the comparison in
   `../carried_selection` 3d still lacks.
 
 ## 5. Files
