@@ -22,7 +22,7 @@ counts only if it beats the dense state of the art, i.e. SWAN-GPT (paper, 743M: 
 | Dense long-range read in layers 7-13, continued pretraining | quadratic | **fails**: below SWAN-GPT at 8k, and collapses beyond the training length | section 2 |
 | Cells of other documents as distractors in training | FreeSolo | **does not help**: under FS-B's selection +0.8 / -0.7 (pair 1) and -2.4 / -3.4 (pair 2) at 16k / 32k; plain reader about +1 at one length per pair | section 3 |
 | From scratch at 150M / 341M: shared working set, router heads, dense band, dense-then-top-4, SWAN-GPT on the same ladder | mixed | queued, no result yet | section 4 |
-| SWAN-GPT 743M trained by us (32B tokens) | quadratic baseline | 99% trained | section 4 |
+| SWAN-GPT 743M trained by us (32B tokens) | quadratic baseline | trained, but 3-4 points below the paper's row at 8k-32k: **not a validated baseline** | section 4b |
 
 Not moved by anything above: variable tracking, CWE at 16k, and MK-2 / MK-3 on weights that were not trained on recall data.
 
@@ -96,12 +96,32 @@ pursuing it; the from-scratch version in the idea list was never queued.
 - **FreeSolo 1.3B** (`1.3b_fs` of the scaling launcher, seed 42, 12.5B-token endpoint first): no checkpoint of that size is released, so
   this is the base for testing carried selection above 743M. RULER and the rule's evaluation run on the endpoint checkpoint.
 - **SWAN-GPT 743M** through the rebuttal launcher (61,035 updates) on the canonical corpus with the batch plan of the 40BT geometry:
-  at update 60,140 of 61,035, validation loss 2.289. It will be scored on the same RULER prompts as everything above, which the comparison in
-  `../carried_selection` 3d still lacks.
+  finished, see section 4b.
+
+## 4b. SWAN-GPT 743M trained by us: it does not reproduce the paper's row
+
+Final validation loss 2.289. Repository RULER launcher, n = 100, the same prompt files as every FS-B run in `../carried_selection` 3d
+(file hashes equal):
+
+| | 2k (12 tasks) | 4k (12 tasks) | 8k | 16k | 32k |
+|---|---|---|---|---|---|
+| SWAN-GPT 743M, ours | 39.12 | 32.95 | 28.34 | 26.66 | 25.57 |
+| SWAN-GPT 743M, paper | 45.7 | 37.2 | 32.0 | 30.5 | 28.59 |
+| released FreeSolo-B-743M | | | 31.99 | 30.72 | 27.61 |
+| FreeSolo-B-743M + carried selection, replacing | | | 34.52 | 33.24 | 31.70 |
+
+Our copy is 3 to 4 points below the paper's at 8k to 32k (2k and 4k lack QA-2 here, so they are not comparable with the paper's 13-task
+means). Known differences from the paper's run: the canonical 100BT corpus in place of the 40BT file (which we do not have and which is
+not a prefix of it), 2 GPUs with the same batch plan, and a training that was interrupted and resumed 21 times. S-NIAH-3 is very low
+(33 / 9 / 7 / 11 / 7). We have not found which of these explains the gap, so **this checkpoint is not a validated SWAN-GPT baseline**
+and the paper's row stays the reference. For the record, against our copy on identical prompts: released FreeSolo-B-743M is
++3.64 [+1.92, +5.28] / +4.06 [+2.43, +5.65] / +2.04 [+0.40, +3.67] at 8k / 16k / 32k, and with carried selection (replacing)
++6.17 [+4.42, +7.87] / +6.57 [+4.90, +8.20] / +6.13 [+4.40, +7.80]. These differences overstate the margin over a properly reproduced
+SWAN-GPT by about the size of the gap above.
 
 ## 5. Files
 
-`results/ruler_pilots_743m.csv` has the per-task numbers of sections 2 and 3 (arm and reader in the first column: `_own` is the reader
+`results/ruler_swan743_ours.csv` has the per-task numbers of section 4b. `results/ruler_pilots_743m.csv` has the per-task numbers of sections 2 and 3 (arm and reader in the first column: `_own` is the reader
 the arm was trained with, `_top4` the plain reader, `_fsb` the emulated FS-B selection, `p5_ctrl4_band` the control read with the band).
 The operator with `dense_read` and `xbatch` is `../carried_selection/research_lr.py`; training goes through
 `../carried_selection/train_carried.py` with `RLR_OPTS`.
