@@ -3,7 +3,7 @@
 Status board for the architecture ideas tried after the recipe work (`../recall_cpt/README.md`) and around carried selection
 (`../carried_selection/README.md`). Negative results are listed with their numbers so that nobody repeats them by accident.
 All RULER numbers are 13-task means, n = 100, greedy, same prompts within a comparison; intervals are 95% paired bootstrap.
-Last updated 23 December 2026.
+Last updated 27 December 2026.
 
 The bar we use: an idea that stays at FreeSolo's inference cost counts if it is better or equal; an idea that costs more (dense reads)
 counts only if it beats the dense state of the art, i.e. SWAN-GPT (paper, 743M: 45.7 / 37.2 / 32.0 / 30.5 / 28.59 at 2k / 4k / 8k / 16k / 32k).
@@ -20,9 +20,9 @@ counts only if it beats the dense state of the art, i.e. SWAN-GPT (paper, 743M: 
 | Continued pretraining with the rule always on (adding, replacing, two slots) | same | no gain over the untrained rule; multi-query / multi-value cost stays | `../carried_selection`, 6 |
 | Candidate form (offered cell competes in the rerank) | same | weaker than replacing or adding | `../carried_selection`, 3b |
 | Dense long-range read in layers 7-13, continued pretraining | quadratic | **fails**: below SWAN-GPT at 8k, and collapses beyond the training length | section 2 |
-| Cells of other documents as distractors in training | FreeSolo | small gain for the plain FS reader at 16k, none under FS-B's selection; first seed pair misses the mark | section 3 |
+| Cells of other documents as distractors in training | FreeSolo | **does not help**: under FS-B's selection +0.8 / -0.7 (pair 1) and -2.4 / -3.4 (pair 2) at 16k / 32k; plain reader about +1 at one length per pair | section 3 |
 | From scratch at 150M / 341M: shared working set, router heads, dense band, dense-then-top-4, SWAN-GPT on the same ladder | mixed | queued, no result yet | section 4 |
-| SWAN-GPT 743M trained by us (32B tokens) | quadratic baseline | 58% trained | section 4 |
+| SWAN-GPT 743M trained by us (32B tokens) | quadratic baseline | 99% trained | section 4 |
 
 Not moved by anything above: variable tracking, CWE at 16k, and MK-2 / MK-3 on weights that were not trained on recall data.
 
@@ -70,8 +70,21 @@ First seed pair (42 / 43):
 | FS-B selection (emulated) | 16k | 28.27 | 29.09 | +0.82 [-0.21, +1.87] |
 | FS-B selection (emulated) | 32k | 26.27 | 25.57 | -0.69 [-1.83, +0.46] |
 
-The mark was +1.5 at 16k and 32k under FS-B's selection on both seed pairs; the first pair misses it. Held-out loss +0.0023 nats against
-the control. Training is twice as slow as the control at this batch layout. The second pair (52 / 53) is running.
+Second seed pair (52 / 53):
+
+| Reader | Length | control | with foreign cells | difference |
+|---|---|---|---|---|
+| top-4 | 8k | 28.64 | 29.91 | +1.27 [+0.24, +2.40] |
+| top-4 | 16k | 25.84 | 25.87 | +0.03 [-1.06, +1.16] |
+| FS-B selection (emulated) | 16k | 28.14 | 25.72 | -2.42 [-3.75, -1.08] |
+| FS-B selection (emulated) | 32k | 28.04 | 24.61 | -3.43 [-4.67, -2.14] |
+
+**Verdict: does not help.** The mark was +1.5 at 16k and 32k under FS-B's selection on both seed pairs. Under FS-B's selection the first
+pair is inside noise and the second is significantly worse, almost all of it on the easiest task (S-NIAH-1 95 -> 63 at 16k and
+97 -> 58 at 32k), so these weights and FS-B's token rerank disagree about a needle the plain reader still finds. For the plain top-4 reader the two pairs each show a gain of about one
+point, but at different lengths (16k in one, 8k in the other), which is what seed noise around a small effect looks like. Held-out loss
+is +0.002 nats against the control in both pairs, and training is twice as slow as the control at this batch layout. We are not
+pursuing it; the from-scratch version in the idea list was never queued.
 
 ## 4. Running or queued, no numbers yet
 
@@ -83,7 +96,7 @@ the control. Training is twice as slow as the control at this batch layout. The 
 - **FreeSolo 1.3B** (`1.3b_fs` of the scaling launcher, seed 42, 12.5B-token endpoint first): no checkpoint of that size is released, so
   this is the base for testing carried selection above 743M. RULER and the rule's evaluation run on the endpoint checkpoint.
 - **SWAN-GPT 743M** through the rebuttal launcher (61,035 updates) on the canonical corpus with the batch plan of the 40BT geometry:
-  at update 41,460 of 61,035, validation loss 2.348. It will be scored on the same RULER prompts as everything above, which the comparison in
+  at update 60,140 of 61,035, validation loss 2.289. It will be scored on the same RULER prompts as everything above, which the comparison in
   `../carried_selection` 3d still lacks.
 
 ## 5. Files
