@@ -412,11 +412,12 @@ follower each (`carry_slots`). 13 tasks, n = 100, scored with the rule each was 
 | `zd_ctrl4` with the untrained rule, adding | 40.01 | 34.88 | 41.8 | 47.8 |
 | trained with the rule on, adding | 39.89 | 36.31 | 40.5 | 44.5 |
 | trained with the rule on, replacing | 37.82 | 34.31 | 34.5 | 35.5 |
+| `zd_ctrl4` with the untrained rule, two slots | 39.73 | 35.14 | 45.0 | 42.2 |
 | trained with the rule on, two slots | 41.17 | 34.79 | 41.8 | 45.8 |
 
 We had set the mark at one point above the untrained rule at both lengths with multi-query and multi-value within 3 of the native control;
 no arm reaches it. Continued pretraining with the mechanism present does not teach these weights to use it better than they do untrained,
-and the multi-query / multi-value cost stays. The untrained two-slot rule on the control was not run. What remains untested is training
+and the multi-query / multi-value cost stays. Against its own untrained form the two-slot arm is +1.44 at 8k and -0.35 at 16k, so it misses the mark as well; untrained, two slots are no better than one (39.73 / 35.14 against 40.01 / 34.88; a rerun of the one-slot row on other hardware gave 40.13 / 35.06). What remains untested is training
 from scratch with the mechanism present.
 
 `test_gate.py` passes for the content gate on FreeSolo-743M: with closed gates the logits equal the default research operator's exactly, changing
